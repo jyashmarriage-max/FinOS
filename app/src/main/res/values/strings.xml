@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">FinOS</string>
+    <string name="notification_listener_label">FinOS Financial Alert Listener</string>
+    <string name="auth_title">FinOS</string>
+    <string name="auth_subtitle">Obsidian Financial Operating System</string>
+    <string name="auth_google_button">Sign in with Google</string>
+    <string name="privacy_masked_amount">₹****</string>
+    <string name="income_unlock_title">Unlock Income &amp; Balances</string>
+    <string name="income_unlock_subtitle">Verify biometrics to reveal credits, salary, and net worth</string>
+    <string name="app_lock_title">FinOS Vault Locked</string>
+    <string name="app_lock_subtitle">Authenticate with biometrics or your vault PIN</string>
+</resources>

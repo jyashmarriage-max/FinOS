@@ -1,0 +1,723 @@
+# FinOS — Complete Product Requirements & AI Handoff Brief
+
+**Document type:** Technology-neutral product specification and financial data-format reference  
+**Scope:** Private, India-focused personal finance tracker, initially for one owner  
+**Status:** Agreed requirements and future roadmap; not a claim that all features are already implemented  
+**Product name:** FinOS (working name)
+
+## Instructions for the next AI or development team
+
+Treat this document as the requirements baseline. Do not reduce it to a generic expense-tracking app. Read the financial integrity, privacy, onboarding and ingestion requirements before designing screens or writing code. Do not silently drop agreed features. If implementation must be phased, identify what is complete, partial, deferred or unverified. The owner is willing to iterate, but needs a working, thoroughly tested application and not repeated speculative patches.
+
+The technology stack is intentionally unspecified in this handoff. The target is an Android application distributed as a signed APK, with source control and automated GitHub builds as an explicit delivery requirement. Choose implementation technologies separately. Do not hardcode the sample amounts, dates, names, IDs, passwords, bank account suffixes, or exact number of statement rows. All examples containing placeholders are parser-format illustrations, not a financial ledger or test data to seed into the owner's account.
+
+The supplied source formats were reviewed from five original statements, four printed transaction/EMI emails, an Axio CSV export and owner-provided SMS examples. The samples have been anonymized here so this document can be reused safely in another AI chat. The underlying private documents are not reproduced. Selected non-identifying dates and numeric examples are retained only to illustrate field formats and regression expectations; they are not a complete or authoritative record of any individual’s finances. New bank templates must be validated when encountered; do not claim exact coverage for formats that have not been observed.
+
+# 1. Product vision and scope
+
+Build a modern, highly interactive, intelligent financial operating system for personal use, combining the convenience of Axio, advanced budgeting and financial analytics, credit-card reward optimization, financial planning, and transparent automatic transaction reconciliation.
+
+The owner should know where money went, why it went there, what was earned from spending, what obligations are coming, and which underlying records support every financial figure. Financial correctness matters more than an attractive dashboard. The app must feel premium, modern and futuristic without sacrificing usability, battery life, performance, privacy or data integrity.
+
+Initial supported financial institutions:
+
+| Institution | Account / card | Initial coverage |
+|---|---|---|
+| Kotak Mahindra Bank | Savings bank account | Credits, debits, balance, statements and alerts |
+| Bank of Baroda (BOB) | Savings bank account | Credits, debits, balance, statements, deposit information separately |
+| ICICI Bank | Savings bank account | Credits, debits, balance, statements and alerts |
+| Kotak Mahindra Bank | Cashback+ credit card | Purchases, payments, refunds, fees, cashback points, billing and EMI |
+| BOBCARD | Eterna credit card (sample identifies RuPay Eterna) | Purchases, payments, refunds, rewards, billing and EMI |
+
+Support multiple accounts at the same bank, supplementary cards where applicable, manual cash wallets and adding more cards or banks later. Initially the app is private for a single owner; avoid unnecessary public-user functionality, subscriptions or paid services. Target ongoing hosting cost is zero within provider free allowances, but do not promise that free infrastructure will remain available forever. Prefer legitimate, official integrations only.
+
+# 2. Non-negotiable product rules
+
+1. Never silently lose a genuine transaction. A recoverable duplicate is preferable to a lost financial event.
+2. Never deduplicate solely because merchant, amount and date match. Two purchases of ₹400 at Amazon can be entirely genuine, even close together.
+3. Retain every relevant original source, including multiple sources for one transaction; preserve provenance and audit trails.
+4. Never change old user-assigned categories without explicit approval. New learning applies prospectively by default.
+5. Never silently rewrite old reward estimates using a new card policy. Preserve historical rule versions and calculation inputs.
+6. Never label estimated/inferred rewards as bank-confirmed. Reconcile consolidated totals without inventing exact per-transaction rewards.
+7. Never count card repayments, internal transfers, EMI principal or deposit movements as new expenses simply because money moved.
+8. Protect income and credit amounts with separate biometric authorization, even if the app itself is already unlocked.
+9. Every meaningful number, financial entity or chart must lead to its underlying data. Editing must be a separate, unambiguous action.
+10. Initial import must be reviewable and editable before commitment; subsequent sync should be automatic except genuine ambiguity.
+11. No unofficial bank APIs, scraping authenticated banking portals, asking for bank passwords, OTPs, PINs, CVV or card secrets.
+12. No arbitrary executable code from reward-rule imports. Validate configuration and enforce safe operations.
+13. No automatic permanent deletion, destructive database migration, data reset or repeated onboarding on app updates.
+14. Build, test and validate actual outputs before making claims of readiness. A syntax scan or passing isolated unit tests is not a successful APK build.
+
+# 3. Identity, onboarding and initial import
+
+## 3.1 Login and profile
+
+- Email and password only for application login; no Google social login, mobile OTP or mandatory email verification service initially.
+- Login, logout, persistent sessions, change password while authenticated and a secure owner/admin password-reset mechanism. If no user-facing recovery service is available, the owner may use an authorized administrative reset. Never store or manually overwrite plaintext passwords.
+- Public registration disabled for initial private use. All data, source evidence and synchronization actions must be restricted to the authenticated owner.
+- Gmail authorization is separate from signing into the finance app. Do not ask for Gmail password.
+- Ask for name, currency (INR default), preferred financial period/calendar or salary cycle, optional personalization and security settings.
+- Configure application lock and separate biometric privacy protection during setup. Explain optional permissions and allow safe alternatives for denied permissions.
+
+## 3.2 Required first-launch sequence
+
+1. Authenticate and create/restore the owner profile.
+2. Configure security and preferences.
+3. Offer one-time import of previous Axio CSV history. Retain existing categories, tags, notes and flags.
+4. Request permission and scan historical SMS for supported financial institutions. Ignore unrelated messages and actual OTPs.
+5. Connect Gmail and scan relevant historical financial emails, including statements and EMI confirmations. The user need not supply the complete email for each statement in advance; identify financial senders, subjects, bodies, attachments and document structure.
+6. Automatically discover bank accounts/card aliases based on messages, statements and CSV labels. Distinguish bank account vs credit card; ask user to confirm card variant or uncertain account mapping.
+7. Parse, normalize, deduplicate, link transfers/card payments/EMIs, estimate rewards and compare against statements in a staging area.
+8. Show a complete, actionable import preview with create, update, merge, exclude/delete proposals, unchanged items and ambiguous items.
+9. Allow edits, manual matching, separation, exclusions, corrections and addition of missing records before finalizing.
+10. Apply approved changes atomically, record import session/audit history and enable routine automatic ingestion.
+
+Onboarding must be resumable after app closure, network interruptions, permission denial or large imports. Save staged edits, progress and checkpoints. Do not finalize a supposedly complete historical scan while unresolved source failures are hidden. Offer an explicit option to proceed with incomplete history only after clearly showing what remains and allowing later reconciliation. Store completion per user in persistent cloud data so reinstall, new phone or APK update does not trigger another one-time Axio import. Do not make the user reconfirm routine transactions after onboarding.
+
+## 3.3 Import preview interaction
+
+The user must be able to tap every action count to see exact affected transactions. A summary alone is insufficient. For each row show amount, direction, date/time, merchant, account/card, category, original source(s), confidence, proposed action and reason. For updates, display before/after values; for merges show candidate records side by side; for excluded records explain why. A proposed deletion must not permanently remove financial evidence. Support filtering, multi-select, bulk operations, individual editing, undo and progress tracking.
+
+Example staging actions: Create (new financial event), Update (enrich an existing record with more evidence), Merge (combine multiple representations of one event), Exclude (nontransaction/duplicate source/owner decision), Needs review (uncertain), Unchanged (already processed). Confirm final import explicitly. Distinguish source record counts from unique transaction counts.
+
+# 4. Data acquisition and continuous synchronization
+
+## 4.1 Official sources
+
+| Source | Purpose |
+|---|---|
+| Gmail transaction alerts | Primary near-real-time source where supported |
+| Historical and new SMS | Bank debit/credit, card purchases/payments, balances, due notices and extra coverage |
+| Bank/UPI/payment app notifications | Optional supplemental real-time capture and context |
+| Monthly bank statement PDFs | Posted transactions, missing events, balances and reconciliation |
+| Monthly card statement PDFs | Posted transactions, billing, fees, reward totals, actual row points where available |
+| EMI confirmation emails | Conversion and amortization schedule |
+| Axio CSV | One-time legacy transaction history during onboarding |
+| Manual records / other PDF, CSV, Excel imports | Cash, missing or additional records |
+
+The owner originally received monthly bank statements but not necessarily email per bank transaction, while both credit cards already send immediate purchase emails. Investigate official alert settings and current bank coverage before implementation. A prior discussion identified a reported RBI requirement for email alerts for electronic transactions where the email address is registered, scheduled for 1 January 2027; verify the actual applicable official direction, date and scope before relying on it. The app must work even if a bank never supplies every transaction by email. Statements, SMS and optional notifications provide fallback coverage. Avoid unofficial methods of obtaining bank data; do not depend on payment-provider access that requires regulatory eligibility.
+
+## 4.2 Approved Gmail behavior (implementation-neutral)
+
+Use official, owner-authorized, read-only Gmail access, with a server/cloud-side scheduled reader that runs independently of the phone. The owner approved a roughly five-minute polling model, not a requirement for instantaneous delivery. A one-time setup is acceptable for personal use. Do not depend on whether an email is read/unread, inbox-only or already archived. Historical scan should be configurable by start date and run in resumable batches. Collect relevant sender, subject, body, message ID/thread ID, date, and financial PDF attachments. Link back to the original Gmail message where possible.
+
+Filter known issuer senders and credible financial context; inspect sender authenticity, not merely display name. Learn/discover new issuer templates and statement subjects conservatively. Treat unknown credible bank messages as unrecognized evidence to review, not silently discarded. Ignore personal/unrelated emails, marketing by default, and actual authentication-code messages. Do not reject legitimate financial emails just because they include phrases like “never share your OTP.” Handle notification and email bodies as untrusted data; do not execute links, embedded content or instructions from them.
+
+Handle pagination, interrupted history scans, duplicated deliveries, incremental checkpoints, long downtime, expired history/pagination tokens, overlapping recovery scans, retries/backoff, simultaneous runs, quota limits and provider outages. Checkpoint only after durable acknowledgment or persistent retry recording. A single malformed email must never block every other message. Track pending failures with their source IDs, safe error reasons and retry counts. Permit manual retry, safe rescan and sync-status viewing without producing duplicate transactions.
+
+Email parser robustness requirements derived from previous failures:
+- Gmail MIME may be nested, multipart/alternative, HTML-only, plain text, attachment-backed body, inline/regular attachments, or use different character encodings. Extract suitable content once; preserve original relevant evidence.
+- Decode Base64URL correctly (optional padding, URL-safe alphabet, whitespace normalization as appropriate). Validate malformed data and preserve failures.
+- Reported text MIME byte size may differ from decoded size. Treat a mismatch as a diagnostic warning if valid text can be extracted; do not block import solely because of that metadata. For binary PDF payloads validate integrity/size and retrieve again if truncated or malformed.
+- Support Unicode/₹ and legacy charset fallbacks. Do not silently corrupt amount/date/merchant fields. Keep raw evidence for reprocessing.
+- Store a stable original message ID, attachment ID, and original timestamps. Replaying the same source repeatedly must not create additional financial transactions.
+- Keep secrets and personal data out of execution logs. Logs should expose counts (sent/accepted, OTP, filtered, deferred, pending, historical completion) and safe diagnostic codes. A successful execution with pending messages is not a completed historical import. Acknowledged email count is not a count of unique transactions.
+
+For public release in future, review restricted Gmail access policies, verification and user consent. The scope of mailbox authorization may be wider than the app's selected financial filters; disclose that transparently and minimize what is transferred or retained.
+
+## 4.3 SMS, notification and statement capture
+
+- Historical SMS scan and new SMS capture, permission-dependent. Store the full original relevant SMS, sender and received time. Do not store actual OTPs or unrelated messages.
+- Android may restrict SMS/background permissions, particularly for sideloaded applications. Test with the actual phone; offer SMS backup import as fallback, and never block ledger recording when notification/location permissions are denied.
+- Optional notification listener for relevant financial alerts only. Notifications can be truncated or duplicated and are not proof of settlement.
+- Collect financial statements from email automatically, plus manual file picker. Detect encrypted PDFs; maintain a secure per-account statement-password/profile configuration. Use user-entered passwords or securely stored rules; never hardcode sample passwords, include them in code or log them. Wrong-password and unsupported-file cases must be visible and recoverable.
+- Process the statement once per unique source/attachment and preserve page/row evidence, issuer, account, coverage period, date, balances and summary. A PDF that arrives while phone is offline may be queued for later processing; do not claim automatic reconciliation until it actually occurs.
+- Support robust layout-aware extraction, multiline descriptions, repeated headers, wrapped references, currency symbols, Indian comma grouping, separate debit/credit columns and pages containing unrelated fees illustrations or marketing. Validate totals and balance continuity before claiming verified status.
+
+# 5. Financial data model and source evidence
+
+Maintain a canonical financial ledger separate from immutable incoming evidence. A transaction can have multiple attached sources (SMS, email, notification, statement row, CSV row, manual/invoice/receipt). A source can contain multiple records (e.g. statement or EMI schedule). Preserve raw content, original IDs, timestamps, sender, parsing version, confidence and field-level evidence. Source evidence is never edited to match a user's display preferences.
+
+Suggested logical entities (not a prescribed implementation): User/profile, account, account aliases, credit-card profile, ledger transaction, transaction source, statement and statement entry, merchant and aliases, category and subcategory, category rule, transaction link, change history, location evidence, reward rule version, reward calculation, reward reconciliation, EMI plan and installments, budget, savings goal, recurring obligation, import session, review queue, sync checkpoint/log, settings, encrypted backup.
+
+Transaction fields should cover:
+- Stable transaction ID, account/card ID, issuer, account alias, direction (DR/CR relative to account), transaction kind, amount and currency, original foreign amount/currency if applicable, authorization/transaction time, posted/settlement date, received/source times, reference(s) such as UPI/RRN/UTR or issuer authorization IDs, display merchant and raw description, source/channel (UPI/card/online/physical/cash/transfer/etc.), user category/subcategory, bank merchant category, actual MCC when known, inferred MCC/merchant channel and confidence separately, tags, note, receipt/attachment, balance/credit limit snapshot, status, verification details, reward estimate/actual values, location details, linked records and audit history.
+- Distinguish pending vs posted, cash flow vs expenditure, liability movement vs income, actual reward cash vs expected monetary value, bank-provided vs user-defined values.
+- Store amounts using exact decimal/minor-unit arithmetic, not floating-point rounding for accounting. Retain issuer rounding behavior separately for rewards. Use consistent currency and time zone (India/Asia-Kolkata by default), retain original dates/times; do not substitute email arrival time for actual transaction time when known.
+- Treat account suffixes as aliases, not unique global identifiers; multiple masks and settlement aliases may belong to one account. A different suffix is not automatic evidence of a different card.
+
+# 6. Deduplication, matching and reconciliation
+
+## 6.1 Loss-averse duplicate engine
+
+Every genuine financial event must be preserved. Example: two ₹400 Amazon payments within a minute, each reported by SMS and email, should become two ₹400 transactions with two sources each, total expense ₹800. Repeated retrieval of the same Gmail message is a source replay and not a new financial event. Two distinct source IDs from the same source type with equal content may represent two genuine payments; do not collapse them without strong evidence.
+
+Use account identity/aliases, issuer, direction, amount/currency, reliable references, time, merchant similarity, authorization vs posting date, source type, source ID, available balance changes, and other evidence. References must be scoped appropriately (different accounts/issuers can have similar IDs). Avoid irreversible fuzzy matching. Use one-to-one matching against statement rows, including repeated identical rows. Strong compatible references can justify linking; conflicting references, different accounts, or ambiguous candidates must be retained and flagged. If one email could match either of two SMS payments, do not attach it to both or arbitrarily erase one. Statement corroboration can resolve ambiguity later.
+
+Preserve uncertain events in a review queue; clearly mark provisional totals if possible. User must be able to compare, merge/unmerge, split incorrectly combined records, correct account mappings and exclude/recover records. Reconciliation is repeatable/idempotent and must preserve user edits, original sources and historical calculations. Make source ingestion and ledger updates atomic or safely recoverable in the event of concurrent syncs. Avoid permanent data loss if an import fails halfway.
+
+## 6.2 Status and statement checks
+
+Suggested statuses: Pending/alert received, Corroborated, Statement verified, Adjusted, Reversed/cancelled, Needs review, Manual. Keep financial event status separate from reward verification status. “Statement verified” means the event matches a specific bank statement row, not merely that an email was received. Show the source row/page and details when tapped.
+
+Bank accounts: opening balance + deposits − withdrawals = closing balance; check every running balance where provided. Statements may include balance brought forward, intermediate page totals, closing rows, interest credits, fixed-deposit summaries or nontransaction sections. Never record headings/totals/balance rows as transactions. If the layout is ambiguous, mark incomplete and show differences rather than guessing.
+
+Cards: reconcile purchases/debits, credits/payments, fees, waivers, statement opening and closing balance, billing date, due date, total/minimum due and total outstanding separately. A pending purchase missing from the current cycle is not automatically invalid; settlement may fall in the following cycle. Preserve original transaction and settlement date even when the transaction date lies just outside the statement period. Link refunds/reversals to original purchases and distinguish ordinary credits, card payments, surcharge waivers, cashback redemption, rewards, EMI adjustments and true income.
+
+# 7. Accounting and money management
+
+The app tracks all bank/card debits AND credits, but direction alone does not determine income or expense. Explicitly distinguish salary/interest/income, expense, transfer, payment, refund, reversal, cashback redemption, fee/tax, cash withdrawal, lending/borrowing, investment or fixed-deposit movement, and EMI principal/interest. Unknown type may remain provisional until confirmed.
+
+- Internal account transfer: match debit and credit (e.g. owner moves money between Kotak/ICICI/BOB); zero net income/expense, but correct account balances and cash flow.
+- Credit-card repayment: bank debit + card credit are one liability settlement, not spending again or earned income. Bill due reminders and failed/declined purchases are not transactions.
+- Refund: link to original expense when possible, adjust spending transparently according to selected reporting period policy. Reversal is not a new sale. Rewards credited as actual cash can reduce cost or be reported separately; points are not available bank balance.
+- EMI: keep original purchase as expense once. Conversion and installment principal are liability movements; interest, processing fees and GST are additional expense. Never count original full cost and each principal installment again.
+- Deposits/investments: principal moved into a fixed deposit is not inherently expenditure. Summary values are assets, not ledger transactions. Track actual interest separately, confirm uncertain transfers. Optional investment/FD tracking and financial history, not unauthorized trading integration.
+- Account balances and available card limits must reflect latest reliable evidence, timestamp and completeness. Credit limit is not cash or net worth. Show liabilities and available credit separately. Do not infer balance from incomplete history without a valid opening baseline.
+- Support multiple accounts, credit cards, cash, manual expenses/income, recurring transactions, internal transfers, refunds, splits, lending/borrowing, foreign currency amounts and exchange rates where evidenced, account archive rather than delete.
+
+# 8. Smart categorization and merchant intelligence
+
+Learn from owner selections without paid AI dependency being mandatory. Categorization priority: explicit user override > explicit custom rules > learned merchant preference > similar transaction patterns > merchant dictionary > automated classification > uncategorized/review. Rules may consider merchant alias, amount, channel, account, transaction kind and keywords. Confidence should be visible or lead to review for uncertain cases.
+
+Normalize raw merchant variants without losing original text (e.g. Amazon, AMAZON, AMAZON PAY, abbreviated UPI descriptions). Distinguish merchant/payment intermediary/UPI handle from actual payee; support user corrections, aliases, merchant branch memory and profiles. Keep bank category/MCC separate from personal spending category. Changing “Food” to “Office lunch” should not alter bank reward eligibility automatically.
+
+On editing category, offer a popup similar to Axio:
+- Only this transaction.
+- This transaction and future matching transactions (default prospective learning).
+- Also update matching historical transactions: show exact count/list, allow selection and require explicit confirmation.
+
+Never silently change a past category due to new learning, merchant normalization or statement arrival. Preserve imported Axio categories and user tags/notes. Include custom categories, nested subcategories, split expenses, custom rules, merchant renaming, bulk corrections, confidence-based review, personal/business tags, and undo/audit history. Merchant history is available by tapping the name anywhere.
+
+# 9. Credit-card management and rewards — major differentiator
+
+## 9.1 Card dashboards
+
+Per-card profile: issuer, variant/network, aliases, issue/anniversary dates (ask where necessary), statement cycle, due date, credit limit, available limit, current outstanding, billed/unbilled amounts, minimum/total due, utilization, payment history, bills and statement attachments, annual fees and waiver eligibility, active EMIs, reward balance, pending estimates, bank-confirmed points, redemption history, expiry schedule, milestone progress, eligible offers, lounge access eligibility/use and profitability. Cardholder can add a new card and configure its logic. Detect card network/variant from statement if explicit; do not assume from SMS alone.
+
+## 9.2 Transaction-level reward presentation
+
+For every eligible card transaction show BOTH expected reward points and expected monetary value in rupees (e.g. 300 RP ≈ ₹75). Tapping opens calculation breakdown: rule version/effective date, amount, bank merchant category or MCC evidence, inferred channel and confidence, base/accelerated rate, cap consumption, rounding, exceptions, promotional points, surcharge waiver, monetary conversion and estimate/actual status.
+
+Separate reward earning, actual bank-confirmed points, redeemable value (subject to conversion/fees/minimum), redeemed cashback, expired/reversed points, promotional bonuses, waivers and card fees. Do not add expected points to cash balances. If eligible MCC/channel is unknown, give an estimate or range/unknown, not false exactness. User can correct inferred merchant category/channel for reward purposes independently of expense category.
+
+## 9.3 Initial card rule profiles — provisional, require official verification
+
+The following rates and conditions were discussed during planning; they are not a substitute for effective-dated official terms. Verify all MCC lists, eligible spend types, merchant restrictions, billing cycle boundaries, minimums, cap interactions, rounding, offer stacking, exclusions, reversal and redemption rules before production activation. Preserve the source/version of the terms used. The supplied statements confirm product names and reported rewards, not the entirety of the rate rules.
+
+**Kotak Cashback+** (planning baseline):
+- 5% eligible online groceries, online food delivery and online entertainment.
+- 3% eligible fuel cashback points; separate possible fuel surcharge waiver.
+- 0.5% other eligible spends, including eligible RuPay UPI spends (verify exact conditions).
+- Accelerated cashback cap discussed as ₹750 per billing cycle; zero further accelerated rewards after cap was proposed from earlier research; verify whether base fallback applies and exact cap logic.
+- 1 point ≈ ₹1; validity discussed as one year. Minimum redemption and any changes (earlier discussion mentioned 500 points effective 1 December 2026) must be verified.
+- Fuel waiver discussed as 1% for eligible ₹500–₹4,000 transactions, annual cap ₹3,500; verify exclusions, surcharge actually charged, GST and cap.
+- Example: eligible ₹800 food delivery at 5% = 40 expected points ≈ ₹40, before caps and exclusions.
+
+**BOBCARD Eterna** (planning baseline; sample card says RuPay Eterna):
+- 15 RP per ₹100 on eligible online shopping, dining, travel, international transactions (3.75% monetary equivalent at ₹0.25/RP).
+- 3 RP per ₹100 on other eligible spends (0.75% equivalent).
+- Accelerated points cap discussed as 5,000 per cycle, with base-rate fallback; verify precise cap definition and calculation when a transaction crosses the cap. UPI discussed as excluded from acceleration; verify eligibility for base rewards and applicable network conditions.
+- ₹0.25 per point; no expiry for Eterna-earned points was discussed, verify current and historical rules. Sample statement has redemption threshold text of 1,000 bonus points; verify current product-specific minimum.
+- Fuel: no points on eligible fuel-waiver transactions; actual statement includes this condition in generic card terms. Planning waiver 1% for eligible ₹400–₹5,000, subject to limits/product terms; GST component not reversed according to sample statement text.
+- Milestone examples discussed: 10,000 points for eligible ₹50,000 spend in first 60 days; 20,000 points for eligible ₹5 lakh anniversary-year spend. Verify current offer/issue date, spend exclusions and whether these apply to this owner.
+- Example: eligible ₹2,000 online shopping at 15 RP per ₹100 = 300 RP ≈ ₹75 before caps, exclusions and rounding.
+
+These examples are illustrative, not actual award guarantees or reasons to spend unnecessarily.
+
+## 9.4 Dynamic reward rule editor
+
+The owner wants to modify or add a card's reward logic from Settings, without an APK update for supported rule types. Implement a safe validated declarative rule format (structured configuration, not executable code). Include:
+- Card ID, variant, network, policy version, source/official reference, effective start/end dates, applicable date basis (transaction/posting/billing/offer), points currency and conversion/redemption rate.
+- Base and accelerated reward formula (percent, points per spending block, fixed bonuses, thresholds, tiers), rounding mode and stage, eligible MCCs and excluded MCCs, merchants/categories/channels (online/offline/UPI/international etc.), minimum/maximum amounts, currency, offer/merchant-specific conditions, fees and GST exclusions.
+- Monthly, billing-cycle, annual or anniversary caps; cap scope (points, amount, category, merchant, offer), ordering and partial transaction treatment, after-cap rate, resets, rollover if allowed, stacking/priority rules and conflict detection.
+- Fuel surcharge waiver (separate from reward points), eligible amount range, actual surcharge, waiver cap/period, GST handling, annual fee/waiver, milestones and welcome/renewal bonuses, expiry, redemption minimum, reward reversal for refunds or EMI conversion.
+- Preview, validation, sample calculation tests, warnings for unsupported operations, activate new version only after owner approval. Keep prior versions immutable. No executable scripts pasted into settings. Additional operation types may require an app update; be transparent.
+
+Each transaction retains the effective rule ID/version, input snapshot, calculation trace and originally recorded estimate. New policies apply prospectively according to effective dates. Historical imports must use the rules applicable at the time, not today's terms blindly. If late records affect cap allocations within an old cycle, show a proposed recalculation/versioned adjustment and preserve prior results; never silently overwrite old estimates merely to make totals match. Support explicit user-requested historical recalculation with audit trail.
+
+## 9.5 Statement reward reconciliation — important discovery
+
+The original assumption was that both banks only expose consolidated rewards. Actual sample documents show otherwise:
+- BOBCARD Eterna statement **has a Reward Points column against individual purchases** and a consolidated summary. Preserve explicitly populated row points as bank-confirmed, including explicit zero if present; blank means unavailable, not necessarily zero. Keep expected points/value separately, show differences. Do not assume sum of purchase rows equals cycle earned total: milestone points, other credits, reversals, rounding or adjustments may differ.
+- Kotak Cashback+ statement **has a bank Category column and consolidated reward summary**, but no row-level reward column in the supplied sample. Keep transaction-wise estimates and compare aggregate earned points with the actual statement. A bank category is not necessarily exact MCC nor proof of online channel.
+
+Reconcile opening points + earned/bonuses/adjustments − redeemed/expired/reversed = closing points, according to issuer statement semantics; avoid double-counting fields when issuer combines redemption/expiry. Compare cycle estimated earned vs bank actual earned, not bank closing balance. If they match, mark the cycle reconciled, not each individual transaction verified. If mismatch, display signed point difference, rupee equivalent, percent deviation (handle zero denominator), likely causes and original source. Never distribute a discrepancy arbitrarily across purchases. The owner is happy if our total matches; if not, show the difference honestly. No fake adjustments to force agreement.
+
+## 9.6 Additional credit-card intelligence
+
+- Best card comparison before purchase with category/channel, available cap and milestone context; explain assumptions, not guaranteed points.
+- Missed reward opportunity estimates, cap tracker and remaining eligible spend, reward expiry/redemption reminders, statement and payment reminders, annual fee waiver progress, lounge access eligibility, utilization and bill-cycle views, card profitability = actual/estimated benefits minus fees, interest and costs (label estimate vs actual).
+- Manage current offers and time-limited merchant promotions; allow owner to enter or update them from official sources. Do not assume eligibility or encourage unnecessary spending to chase a milestone.
+
+# 10. EMI Manager
+
+Detect instant EMI at checkout and post-purchase conversion from SMS, email, statements and user confirmation. Support no-cost EMI, discounts, principal, interest, processing fee, GST, installment schedule, converted amount, tenure, annual rate, conversion date, original transaction reference, repayment account alias, outstanding principal, next installment, paid/remaining count, actual vs planned installments, early closure/foreclosure charges, reward reversal and statement verification.
+
+Link EMI plan to original purchase, retain original source and actual schedule instead of assuming equal principal installments. A different repayment alias does not necessarily mean a separate credit card (observed in BOBCARD email). Use actual schedule where supplied; validate sum of principal ≈ converted amount, sum of interest ≈ stated interest and EMI ≈ principal + interest with rounding tolerance. Distinguish scheduled vs posted; last installment may differ by paise. Preserve discrepancies for review. Do not invent GST or actual fees if absent; label calculated estimates as such. Show purchase-based spending and cash-flow view separately to avoid double counting. Provide payment calendar, forecast upcoming monthly obligations, total effective purchase cost and EMI simulator comparing cash vs installment options.
+
+# 11. Transaction location and maps (Axio-inspired)
+
+The owner found Axio's integrated transaction map useful for remembering where and why a payment was made. Its exact internal mechanism was not established. Implement a hybrid, opt-in approach rather than claiming precise merchant GPS from the bank.
+
+- Capture a fresh device location near a new financial SMS/notification only if explicitly allowed, time and accuracy are acceptable, and background restrictions allow it. Previously proposed default: recent cached location no older than two minutes; configurable conservative threshold. No continuous GPS polling by default; battery-conscious and best-effort.
+- Store latitude/longitude or resolved place, capture time, source, accuracy, confidence and whether user confirmed. Distinguish phone position near alert from confirmed merchant/branch location. Delayed alerts, remote purchases and online orders must never be presented as verified physical merchant visits.
+- For historical transactions without device data, use credible merchant address/branch text in source, previously user-confirmed merchant locations, optional nearby/merchant place lookup, or manual selection. Offer suggestions with uncertainty. No retroactive GPS recovery if not available. Do not automatically infer a chain's exact branch from its name alone.
+- Transaction details: embedded interactive map, pin and accuracy indicator, human-readable location where available, open external Maps, edit/correct/select pin, hide/remove location. Preserve location evidence during source merging and synchronize corrections. No map location must never prevent transaction recording.
+- Future: merchant branch memory, location history, nearby merchant suggestions, spending map/heatmap, trip/city grouping, location statistics and drill-down markers, location timeline, online vs physical purchase recognition.
+- Location disabled by default. Request permissions separately, explain background restrictions, provider data exposure and consent. Do not send financial amounts/account IDs unnecessarily to mapping services. Protect location evidence with app privacy controls; no sensitive previews.
+
+# 12. Dashboard, analytics, budgets and future intelligence
+
+## 12.1 Home and navigation
+
+Recommended main destinations: Home, Transactions/Activity, Accounts (bank/cards/cash), Analytics/Insights, More/Settings. Home is a customizable financial overview with recent transactions, spending, protected balances/income, rewards, budgets, upcoming card bills/EMIs/subscriptions and actionable insights. Maintain separate sections for accounts, card rewards and statements, review inbox and Sync Center. User may pin favorites, reorder widgets, hide balances, set light/dark/AMOLED themes and use dynamic visual styling. Support smooth but efficient transitions, charts, loading/empty/error states, haptic feedback where useful, accessible touch targets, readable typography and adaptive layouts.
+
+## 12.2 Universal drill-down — explicit owner requirement
+
+Every meaningful entity or statistic should be tappable, not decorative. A number should never be a dead end. Examples:
+
+| Tap | Navigate to |
+|---|---|
+| Amazon/any merchant | Merchant profile and all its transactions, lifetime/period spending, averages, frequency and rewards |
+| Category/subcategory/tag | Filtered transactions, statistics, budget and history |
+| Bank/card/account name | Its dashboard, transactions, balances, statements, rewards/EMIs as relevant |
+| Individual transaction / amount | Detail and accounting breakdown, source evidence |
+| Reward points/value | Calculation, rule version, point conversion, actual/estimated and redemption context |
+| Verified label | Matched statement and row, reconciliation details |
+| Source | Original SMS/email/statement/CSV evidence or link |
+| Income/credit/balance | Separate biometric gate before reveal; no bypass via deep links |
+| Chart point/segment | Exact transactions for that date/range/category and current filters |
+| Monthly expenditure / budget progress | Underlying transactions contributing to figure |
+| EMI installment | Full linked EMI plan and schedule |
+| Financial insight | Supporting data, calculation and period |
+| Duplicate warning | Side-by-side comparison and actions |
+| Date / map marker | Timeline or transactions at location/date |
+
+Navigation must be separate from editing: tap explores; pencil/edit opens editor; long press multi-select; overflow menu advanced actions (merge/split/archive/delete); swipe shortcuts where appropriate with undo. Avoid accidental edits when exploring. Back navigation restores scroll position, filters and search. Support global search across merchants, accounts, amounts, dates, categories, tags, descriptions, source and transaction type; multi-filter, saved filters, date ranges, sort, favorites and search in relevant profiles. Privacy must remain effective in every linked screen.
+
+## 12.3 Accounts and budgeting
+
+- Unified bank balances and cash, net worth (assets minus liabilities; only as complete as available data), income/salary/interest, expenses, savings, financial runway, cash flow, manual investments/deposits, lending/borrowing, refunds and transfer history.
+- Monthly and category budgets, weekly/custom/salary-cycle periods, rolling budgets/carryover, available budget, daily safe-to-spend, budget alerts, month-end projection, essential vs discretionary spending, no-spend days and overspending trends.
+- Savings goals with targets, deadlines, progress and milestones; emergency fund; optional what-if analysis and purchase simulator.
+- Recurring transaction detection and management: subscriptions, salary, rent, regular bills, price changes; financial calendar, EMI schedules, upcoming obligations, next month's mandatory payment forecast and reminders. Avoid confusing forecasts with actual transactions.
+
+## 12.4 Advanced statistics and insights (agreed roadmap)
+
+- Income vs expenditure, savings rate, monthly/yearly and year-over-year comparison; category and subcategory breakdown, merchant rankings, account/payment method comparisons (UPI/card/cash etc.), spending velocity, calendar heatmap, frequent purchases, average and largest expenses, historical account balance/net worth, financial time machine, cash flow visualizations and money flow diagram, lifestyle inflation, subscription spending, reward efficiency and card profitability.
+- Smart insights: unusual spending, merchant/category changes, budget risk, recurring price rise, missing alerts, potential duplicate, upcoming bills, expiring rewards, cap utilization and milestone progress, better card for an eligible purchase, financial health indicator with transparent methodology. Provide supporting data and avoid unsupported advice or misleading precision.
+- Natural-language search/queries in future (e.g. “fuel spending in last six months”, “which card earned most cashback this year?”). Do not require a paid external AI service for basic categorization, statistics or rules. Financial summaries/annual or monthly Wrapped, personalized dashboards, quick actions, privacy-safe home-screen widgets, configurable reminders, backup/restore, exports and accessibility support.
+
+# 13. Privacy, security and reliability
+
+Two-level protection is mandatory:
+1. Built-in app lock (PIN/biometrics) on app opening and return, with secure session handling.
+2. Separate biometric authorization to reveal salary and **all credits**; default display `₹****`, including dashboard and individual transactions. Also protect bank balances, savings, net worth, income-derived statistics and raw evidence that can disclose earnings. Be careful with indirect leakage through totals, charts, filter counts, ratios, notifications, search, linked merchant/account pages, widgets, exports, recent-app previews and screenshots. Allow auto-relock on background/timeout; do not bypass through navigation, offline mode or screen rotation. Explain limitations: a device with another person's enrolled biometric may authenticate; UI masking alone is not end-to-end cryptographic segregation.
+
+Encrypt sensitive local data and cloud-stored records, secure transport, authenticated owner-only access, secret storage, no private keys in APK/source/repository/logs, minimize retained unrelated data. Store only relevant messages and receipts; no OTP, bank passwords, UPI PIN or CVV. Encrypted statement passwords stored separately and never exposed by logging. Distinguish server-side encryption from genuine end-to-end encryption; do not falsely claim the latter if server processes plaintext. Back up encryption and signing keys securely; loss may prevent data recovery/updates. Protect exported financial backups; require authorization for sensitive exports.
+
+Retain an encrypted local working copy so app works offline, opens quickly, and queues changes during network outages; cloud provides persistent recovery and synchronization. Sync incrementally using stable record IDs, revisions and checkpoints, with conflict detection and retry. User corrections and original source evidence must survive updates, offline edits, reinstall and migration. Avoid destructive resets; test upgrade with seeded records and restore on new phone. Keep backups/restore, audit logs, undo and recycle/archive features. Respect privacy when logging diagnostics and when exporting data for support.
+
+# 14. Sync Center, review and operational transparency
+
+Show last successful sync for Gmail, SMS, notifications, cloud, statements; historical scan progress; accepted sources vs unique transactions; parser failures; duplicates/source merges; unresolved reviews; missing monthly statements; failed/locked PDFs; sync queue and network state. Include safe retry, manual sync, rescan, parser health, reprocessing of unrecognized evidence after a parser update, and diagnostics without credentials or raw sensitive messages in logs. Allow the owner to inspect why a transaction was classified, merged or excluded. Verify only after source evidence supports it.
+
+# 15. Source format appendix A — SMS templates
+
+All following templates reproduce the observed wording and order as closely as possible, with variable data replaced by `<PLACEHOLDER>`. Case, whitespace, punctuation, thousands separators and date formats may vary. Do not assume every sender has exactly one format. Links and phone numbers omitted or generalized where irrelevant; never follow URLs automatically. Amount in message may be followed by balance, limit or outstanding amounts; select the event amount using context. Retain original raw SMS and received timestamp.
+
+## A1. ICICI savings credit — observed
+
+```text
+Dear Customer, Acct XX<ACCT_SUFFIX> is credited with Rs <AMOUNT> on <DD-MMM-YY> from <SENDER_NAME>. UPI:<UPI_REF>-ICICI Bank.
+```
+
+Extract masked account (sample may expose only three digits), credit direction, rupee amount, transaction date, counterparty, UPI reference. Credit is not automatically income; could be refund or internal transfer.
+
+## A2. ICICI savings debit — observed
+
+```text
+ICICI Bank Acct XX<ACCT_SUFFIX> debited for Rs <AMOUNT> on <DD-MMM-YY>; <PAYEE> credited. UPI:<UPI_REF>. Call <SUPPORT_NUMBER> for dispute. SMS BLOCK <ACCT_SUFFIX> to <NUMBER>.
+```
+
+Extract debit even though “credited” appears referring to the recipient. UPI reference is strong matching evidence. Ignore dispute/block text for amount/type classification.
+
+## A3. Kotak savings debit — observed
+
+```text
+Sent Rs.<AMOUNT> from Kotak Bank A/c X<ACCT_SUFFIX> to <PAYEE> on <DD-MM-YY>. UPI Ref <UPI_REF>. Not done by you? Tap <URL>
+```
+
+## A4. Kotak savings credit — observed
+
+```text
+Received Rs.<AMOUNT> in your Kotak Bank AC <ACCT_SUFFIX> from <SENDER> on <DD-MM-YY>.UPI Ref:<UPI_REF>
+```
+
+Support `A/c`, `AC`, X masking, optional punctuation/no whitespace before UPI, and bank reference. Match opposite-direction account transfers using corroborating references.
+
+## A5. BOB savings debit — observed
+
+```text
+Rs.<AMOUNT> transferred from A/c ...<ACCT_SUFFIX> to:<NARRATION>. Total Bal:Rs.<BALANCE>CR. Avlbl Amt:Rs.<AVAILABLE>(<DD-MM-YYYY HH:mm:ss>) - Bank of Baroda
+```
+
+Extract event amount separately from total/available balance and timestamp. Narration may say `TO TRANSFER-INDB` or similar abbreviation; do not infer merchant spending or FD automatically.
+
+## A6. BOB savings credit — observed
+
+```text
+Dear BOB UPI User: Your account is credited with INR <AMOUNT> on <YYYY-MM-DD hh:mm:ss AM/PM> by UPI Ref No <UPI_REF>; AvlBal: Rs<BALANCE> - BOBl
+```
+
+Important: this sample contains **no account number**. Store as BOB account unresolved or candidate alias until strong unique statement/reference evidence or owner confirmation. Do not invent account suffix or merge across all BOB accounts. The `BOBl` ending appeared in the sample; do not depend on exact footer.
+
+## A7. Kotak credit-card purchase — observed
+
+```text
+INR <AMOUNT> spent on Kotak Credit Card x<CARD_SUFFIX> on <DD-MM-YY> at <MERCHANT>. Avl limit INR <AVAILABLE_LIMIT> Not you? SMS CCLOST <CARD_SUFFIX> to <NUMBER>
+```
+
+Extract purchase, masked card, amount, merchant, date, available limit. Available limit is not the purchase amount. No transaction reference or exact time in this sample; match with caution.
+
+## A8. Kotak credit-card payment — observed
+
+```text
+Payment of INR <AMOUNT> is credited to your Kotak Bank Credit Card x<CARD_SUFFIX> on <DD-MMM-YYYY> . Available Credit limit is INR <AVAILABLE_LIMIT>.
+```
+
+Card credit/payment is liability settlement; match bank debit, not salary/income.
+
+## A9. Kotak credit-card bill reminder — observed
+
+```text
+Alert: Total amount of INR <DUE_AMOUNT> on your Kotak Credit Card x<CARD_SUFFIX> is due by <DD-MM-YYYY>. Avoid charges, pay here: <URL>. Ignore if paid
+```
+
+Bill event: update due amount/date and reminder. NOT purchase, payment or income. Reconcile against statement and payment status.
+
+## A10. BOBCARD purchase — observed
+
+```text
+ALERT: INR <AMOUNT> is spent on your BOBCARD ending <CARD_SUFFIX> at <MERCHANT> on <DD-MM-YYYY>. Available credit limit is Rs <AVAILABLE_LIMIT>, Current outstanding is Rs <OUTSTANDING>. Not you? Call <SUPPORT_NUMBER> (toll-free)
+```
+
+Merchant may be `Upi-<merchant>`; record channel evidence separately. Amount, credit limit and outstanding are distinct. Preserve original description and infer merchant cautiously.
+
+## A11. BOBCARD card payment — observed
+
+```text
+Update: Payment of Rs <AMOUNT> received for your BOBCARD ending <CARD_SUFFIX> on <YYYY-MM-DD>. Visit bobcard app: <URL> or online card account at <URL> for details.
+```
+
+Payment credit, not expense or income. Sample of a matching BOBCARD credit/payment email was not supplied.
+
+## A12. BOBCARD declined purchase — observed
+
+```text
+ALERT: Your transaction of INR <AMOUNT_WITH_COMMAS> at <MERCHANT> with BOBCARD**<CARD_SUFFIX> is declined due to wrong PIN. Pls. try again/reset PIN at bobcard Mobile App (<URL>) OR Customer Portal (<URL>). Note: Card will be locked for 24hrs after 3 wrong PINs.
+```
+
+Do not create a posted expense. Keep a safe failed-attempt record if desired, and never merge it into a successful purchase just because amount matches. This is not an OTP message. Decline, reversal, authorization, successful payment, due reminder and conversion confirmation have different semantics.
+
+# 16. Source format appendix B — Gmail email templates
+
+These are based on the four original one-page Gmail printouts supplied by the owner, not speculative statement-email subject formats. Live messages may contain HTML and different formatting, but body wording and fields are grounded in the samples. Recipients, timestamps and personal identifiers are omitted. Preserve sender and MIME evidence in real use.
+
+## B1. BOBCARD debit / purchase confirmation (observed)
+
+Sender: `donotreply@bobcard.in`  
+Subject: `Transaction Confirmation on your BOBCARD`
+
+```text
+Dear Customer,
+Thank you for using your BOBCARD **<CARD_SUFFIX> for a transaction of INR <AMOUNT> at <MERCHANT> on <DD-MM-YYYY>.
+Following this transaction, the available balance on your card is Rs <AVAILABLE_LIMIT>, with a total outstanding of Rs <OUTSTANDING>.
+For more details on this transaction, please log in to your BOBCARD at our mobile app or customer portal...
+Best Regards,
+Team BOBCARD
+```
+
+In the supplied sample (page 1), merchant text is `upi-natural juice`. Email header contains arrival date/time; body contains transaction date only. Match SMS with compatible card, amount, merchant, date and time context, but distinguish repeat genuine payments. No exact MCC in sample.
+
+## B2. Kotak credit-card debit / purchase (observed)
+
+Sender: `creditcardalerts@kotak.bank.in`  
+Subject: `Transaction successful on your Kotak Credit Card x<CARD_SUFFIX>`
+
+```text
+Transaction Successful.
+INR <AMOUNT> spent at <MERCHANT> on <DD/MM/YY>
+at <hh:mm:ss AM/PM> using your Kotak Credit Card x<CARD_SUFFIX>.
+Your available credit limit is INR <AVAILABLE_LIMIT>.
+```
+
+Sample merchant appears concatenated (`FlipkartInternetPvtLtd`). Body provides transaction time distinct from email arrival time. Footer contains security/block instructions and promotional links including “Convert to EMIs”; these alone are not an EMI conversion.
+
+## B3. Kotak credit-card payment (observed)
+
+Sender: `creditcardalerts@kotak.bank.in`  
+Subject: `Payment received on your Kotak Credit Card x<CARD_SUFFIX>`
+
+```text
+Payment received
+on your Kotak Credit Card x<CARD_SUFFIX>
+Dear Customer,
+Thank you for your payment of INR <AMOUNT_WITH_COMMAS> towards your Kotak Credit Card x<CARD_SUFFIX> on
+<DD-MMM-YYYY>. Your updated available credit limit is INR <AVAILABLE_LIMIT>.
+```
+
+Parse payment credit; allow wrapped lines and variable decimals. Same payment may arrive via SMS and statement; preserve all sources but one event.
+
+## B4. BOBCARD EMI confirmation with amortization (observed)
+
+Sender: `donotreply@bobcard.in`  
+Subject: `Pre-EMI Purchase Confirmation & Amortisation Schedule for BOBCARD <PURCHASE_CARD_SUFFIX>`
+
+```text
+Dear Valued Customer,
+We appreciate your partnership with BOBCARD.
+We are pleased to inform you that the purchase of <CURRENCY_SYMBOL><CONVERTED_AMOUNT> made on your BOBCARD **<PURCHASE_CARD_SUFFIX> on <DD-MM-YYYY>
+at <MERCHANT> has been successfully converted into Equated Monthly Instalments (EMI). You can track the
+status of this transaction using reference number <LONG_REFERENCE>.
+The monthly repayment amount for the loan will be automatically debited from your BOBCARD **<REPAYMENT_ALIAS> account
+and reflected in your monthly statements. Below are the details of the availed EMI for your reference
+
+EMI Converted (Rs.)       <PRINCIPAL>
+Annual Interest Rate (%)  <ANNUAL_RATE>
+Term (Months)             <MONTHS>
+Total Interest (Rs.)      <TOTAL_INTEREST>
+EMI Amount (Rs.)          <REGULAR_EMI>
+Processing Fees (Rs.)     <FEE>
+
+Below is the Amortisation/Repayment schedule detailing the interest and principal components of your EMI:
+Serial No. | EMI Date   | EMI Amount (Rs.) | Principal Amount (Rs.) | Interest Amount (Rs.)
+1          | DD-MM-YYYY | <INSTALLMENT>    | <PRINCIPAL_PART>       | <INTEREST_PART>
+2          | DD-MM-YYYY | <INSTALLMENT>    | <PRINCIPAL_PART>       | <INTEREST_PART>
+...
+```
+
+The real sample contains a three-row schedule, annual interest rate, total interest, processing fee, distinct purchase and repayment suffixes, and a slightly different last installment. Extract each row; support ₹ rendered as `?` in some PDF text extraction. Merchant may have a numeric suffix such as `CROMA 356`; retain raw. Do not treat the repayment alias as a confirmed second card. No explicit GST field in this sample; actual GST must be sourced or estimated with label.
+
+## B5. Unobserved email variants — discovery required
+
+- BOBCARD card credit/payment/refund email: user could not find a sample. Detect likely genuine messages using known issuer sender and body/subject semantics, keep unknowns for review, and validate real format before enabling definitive financial parsing. SMS payment sample and statement credit rows are available alternatives.
+- Actual monthly statement email envelopes (sender/subject/body) were not supplied, only attached statement PDFs. Identify by relevant issuer, statement/e-statement/monthly statement/billing text, attachment metadata, and confirm document layout. Do not hardcode imagined subject, sender or filename. Multiple attachments, generic filenames and password protection are possible.
+- Future bank debit/credit email formats, card refunds, reversal/chargeback, other EMI types and notification app templates: real samples not yet supplied. Build extensible classification and preserve unrecognized evidence.
+
+# 17. Source format appendix C — all five statement PDF layouts
+
+All five original password-protected PDFs were reopened successfully during preparation of this handoff. The following summarizes actual headers/sections, table geometry, dates and parser pitfalls. Sample page and row counts are regression references for those particular documents only; do not hardcode them. Replace actual passwords and identifiers with user-configured secure values. PDF filenames are not reliable account IDs, and some include other payment/account identifiers. Statement tables should be located by headings and column positions rather than a single fragile whitespace regex. Preserve row/page provenance, and distinguish missing vs zero values.
+
+## C1. Kotak Mahindra savings account
+
+Source: masked filename of form `98XXXXX323.pdf`; 5-page supplied statement, dated 01 Nov 2026–30 Nov 2026.
+
+Page 1 headings: `Account Statement`, date range, `Account No.`, `Account Type`, `Branch`, `Account Status`, `Currency`, `Savings Account Transactions`. Account type Savings. Table columns:
+
+```text
+# | Date | Description | Chq/Ref. No. | Withdrawal (Dr.) | Deposit (Cr.) | Balance
+- | -    | Opening Balance | -         | -                | -             | <OPENING>
+1 | 17 Nov 2026 | UPI/<NAME>/ICIC/<UPI_REF>/NO REMARKS | UPI-<BANK_REF> | 5,000.00 | [blank] | <BALANCE>
+2 | 17 Nov 2026 | UPI/<NAME>/ICIC/<OTHER_UPI_REF>/NO REMARKS | UPI-<BANK_REF> | [blank] | 5,000.00 | <BALANCE>
+3 | 29 Nov 2026 | UPI/<NAME>/ICIC/<UPI_REF>/NO REMARKS | UPI-<BANK_REF> | [blank] | 5,000.00 | <BALANCE>
+```
+
+Dates `DD MMM YYYY`. Descriptions may wrap to next line (`NO` then `REMARKS`). Two different references may be present: UPI reference inside description and separate bank Chq/Ref number. Preserve both; the embedded UPI reference may match SMS or another account's statement. Debit and credit positions determine direction; do not decide by narration alone. Page 2 `Account Summary` gives `Particulars | Opening Balance | Closing Balance`, `Savings Account (SA): ...`, `End of Statement`; later pages include explanatory material. Do not import balances or terms as transactions. Sample had 3 financial rows; verify running and closing balances.
+
+## C2. Bank of Baroda savings account
+
+Source: numeric filename, optionally with download duplicate suffix such as ` 1.pdf`; 2-page sample. Header `Your Account Statement as on <MMM DD, YYYY>`, `Statement Period from ... to ...`, `CUSTOMER ID`, `A summary of your relationship/s with us:`, summary `Relationship Type | Currency | Assets | Liabilities` (includes SAVINGS ACCOUNT and TERM DEPOSIT ACCOUNT), `Statement of transactions in Savings Account <ACCOUNT> in INR for the period ...`.
+
+```text
+DATE | NARRATION | CHQ.NO. | WITHDRAWAL (DR) | DEPOSIT (CR) | BALANCE
+01-11-2026 | Opening Balance | [blank] | [blank] | [blank] | <OPENING> Cr
+01-11-2026 | <ACCT>:Int.Pd:01-08-2026 to 31-10-2026 | [blank] | [blank] | <INTEREST> | <BALANCE> Cr
+13-11-2026 | BY <PERSON> | [blank] | [blank] | <AMOUNT> | <BALANCE> Cr
+13-11-2026 | UPI/<UPI_REF>/14:03:22/UPI/<HANDLE>/NO R | [blank] | [blank] | <AMOUNT> | <BALANCE> Cr
+13-11-2026 | UPI/<OTHER_REF>/14:08:24/UPI/<HANDLE>/NO R | [blank] | [blank] | <AMOUNT> | <BALANCE> Cr
+13-11-2026 | TO TRANSFER-INDBRO | <CHQ_NO> | <AMOUNT> | [blank] | <BALANCE> Cr
+30-11-2026 | Closing Balance | [blank] | [blank] | [blank] | <CLOSING> Cr
+```
+
+Date `DD-MM-YYYY`, optional time embedded in narration; balance suffix Cr/Dr is balance sign, not transaction direction. Interest credit is income (protect amount). UPI lines wrap. Missing account in BOB credit SMS can be resolved using unique UPI reference/direction/amount and date from this statement. Sample contained 5 financial rows between opening/closing. Reconcile running balances.
+
+**Fixed-deposit boundary**: page 1 and 2 contain `Summary of Term Deposits in INR as on ...`, `FIXED DEPOSIT - RIRD(RES)` with columns `ACCOUNT NUMBER | OPEN DATE | MATURITY DATE | TENURE | ROI (%) | INTEREST PAYOUT | DEPOSIT AMOUNT | MATURITY AMOUNT | LIEN AMOUNT | BALANCE`. These are deposit asset summaries, NOT bank debit/credit events; can optionally populate separate FD tracking with confirmation. Page 2 also contains nominee/customer information and boilerplate, not transaction rows. Do not treat `TO TRANSFER-INDBRO` as proven fixed deposit creation absent supporting evidence.
+
+## C3. ICICI savings account
+
+Source: `Statement_2026MTH11_<ID>.pdf`; 4-page supplied monthly statement. Header includes `ACCOUNT DETAILS`, account number/type, reported account balance/nomination, and `Statement of Transactions in Savings Account XXXXXXXX<ACCT_SUFFIX> in INR for the period <Month DD, YYYY> - <Month DD, YYYY>`.
+
+```text
+DATE | MODE | PARTICULARS | DEPOSITS | WITHDRAWALS | BALANCE
+01-11-2026 | [blank] | B/F | [blank] | [blank] | <OPENING>
+02-11-2026 | [blank] | <PERSON_NAME>
+                        UPI/<SHORT_NAME>/<MASKED_HANDLE>/UPI/BANK OF
+                        BA/<UPI_REF>/<BANK_TRANSACTION_ID>
+           | | | 250.00 | [blank] | <RUNNING_BALANCE>
+02-11-2026 | [blank] | <PERSON_NAME>
+                        UPI/<SHORT_NAME>/<MASKED_HANDLE>/NO REMARK/Kotak
+                        Mahi/<UPI_REF>/<LONG_TRANSACTION_ID>
+           | | | [blank] | 1,200.00 | <RUNNING_BALANCE>
+...
+Total: | | | <PAGE_DEPOSITS> | <PAGE_WITHDRAWALS> | <LAST_BALANCE>
+```
+
+The displayed rows are schematic: date and amounts align in fixed columns while particular text spans several lines, sometimes above/below the date baseline. Long IDs may wrap mid-token. Use coordinates/column regions or layout-aware row grouping. MODE can be blank; never shift amount columns because of that. Preserve account mask (SMS may show only last three digits, statement four), UPI ref, bank transaction ID and full counterparty/narration. `B/F` is brought-forward balance, not a deposit. `Total:` appears on each page; page totals must not become transactions or reset account balance incorrectly. Repeated table headers and bottom `Other information related to the Account(s)`/legal text are not ledger data. Sample: 57 dated financial rows across 4 pages; previous parsing validated running balances. Validate independent opening/closing and page totals before verifying.
+
+## C4. Kotak Cashback+ credit-card statement
+
+Source: masked filename `94XXXXXXXXXXX007.pdf`; 4-page sample. Page 1 header `Monthly statement for your Cashback+ Credit Card X<CARD_SUFFIX>`, CRN, Credit limit, Available Credit limit, Billing Date, `Total Amount Due (TAD)`, `Minimum Amount Due (MAD)`, Due Date. The sample cycle shown in transaction pages is 26-Oct-2026 to 25-Nov-2026; billing date 25-Nov-2026 and due date 13-Dec-2026.
+
+Two distinct summary tables on page 1:
+
+```text
+Details of Total Amount Due (in ₹)
+Previous statement dues | Purchases made in this cycle | Other fees & charges
+Payments and Other Credits | Total Amount Due
+
+Details of Total Outstanding Balance (in ₹)
+Total Amount Due | Principal O/s - Personal Loan/s on Card | Principal O/s on EMI/s
+Balance transfer | Total Outstanding Balance
+
+Rewards Summary (Rounded off to the nearest value)
+Opening balance | Points earned | Points redeemed | Points expired | Points available
+```
+
+Transactions on pages 2–3:
+
+```text
+Transactions Details from <DD-MMM-YYYY> to <DD-MMM-YYYY>
+Date | Description Spends | Category | Amount (₹)
+
+Payments and Other Credits
+07-Nov-2026 | DP<REFERENCE> | [blank] | 4,191.90 Cr
+
+Purchases made in this cycle - Primary Card X<CARD_SUFFIX>
+25-Oct-2026 | UPI-K-<UPI_REF>-<MERCHANT> | Apparels | 650.00
+28-Oct-2026 | UPI-K-<UPI_REF>-<MERCHANT> | Restaurants | 640.00
+02-Nov-2026 | <PETROLEUM_MERCHANT> 356 | Fuel | 1,010.00
+04-Nov-2026 | FUEL SURCHARGE WAIVER | [blank] | 10.10 Cr
+06-Nov-2026 | UPI-K-<UPI_REF>-<MERCHANT> | [blank] | 100.00
+...
+Total Purchases | | | <TOTAL>
+```
+
+Dates `DD-MMM-YYYY`. Amount without credit marker is ordinarily a debit in purchase section; explicit `Cr` is credit. Some merchant categories are blank; known categories include Apparels, Restaurants, Grocery, Automotive, Fuel, Entertainment, Hardware, Medical. Preserve bank category separately; it is not exact MCC. `UPI-K-<ref>-<merchant>` supports reference extraction and UPI channel inference; merchant descriptions may contain gaps/truncation. Numeric terminal/merchant suffix not automatically a geographic code. Payments/credits and fuel waivers must be distinguished from purchases and refunds. Some transaction dates may lie outside listed cycle start due to posting date; retain them. Page 4 includes MITC/fees illustrations and other card types; do not import illustrative numbers or apply generic terms to this product without verification.
+
+Regression observation: 40 financial rows in sample, consisting of 34 purchases, 5 fuel surcharge waivers and 1 card payment. Reward summary explicitly includes opening, earned, redeemed, expired and closing/available points; no per-transaction reward points in this sample. Validate billing totals and reward arithmetic, and keep current outstanding distinct from billed amount. Do not seed these counts or amounts in the app.
+
+## C5. BOBCARD RuPay Eterna credit-card statement
+
+Source: numeric filename including statement date suffix (e.g. `<ONLINE_PAYMENT_ID>_DDMMYY.pdf`), 4-page sample. Bilingual header, `Credit Card Monthly Statement`, `Statement Date : DD/MM/YYYY | Statement Period : ...`, `This Month’s Statement At A Glance`, masked `Card No`, `Card : RUPAY ETERNA`, sanctioned/available credit limit, cash limit and available cash limit, Payment Due Date, Minimum Amount Due, Total Amount Due. Sample dates 07/11/2026; period 8 Oct 2026–7 Nov 2026. `Online Pay I.D.` can be different from primary card suffix; use confirmed alias mapping.
+
+```text
+Account Summary
+Opening Balance | Payment/Credits | New Purchases/Debits | Closing Balance
+
+Bonus/Reward Points Summary
+Opening Balance | Earned | Redeemed/Expired | Closing Balance
+
+Transaction Details
+Date | Ref. No. | Particulars | Reward Points | Source Currency | Source Amt. | Amount
+<NAME> (PRIMARY CARD - <SUFFIX>)
+07/10/2026 | R<REF_A> | <MOVIE_MERCHANT> 356 | 94 | INR | <SOURCE_AMOUNT> | <BILLED_AMOUNT> DR
+19/10/2026 | [blank] | BBPS-PAYMENT | [blank] | INR | <PAYMENT> | <PAYMENT> CR
+22/10/2026 | T<REF_B> | <TELECOM_MERCHANT> 356 | 11 | INR | <SOURCE_AMOUNT> | <BILLED_AMOUNT> DR
+31/10/2026 | H<REF_C> | <HOTEL_MERCHANT> 356 | 162 | INR | <SOURCE_AMOUNT> | <BILLED_AMOUNT> DR
+08/10/2026 | [blank] | REWARD POINTS CREDIT | [blank] | INR | <CREDIT> | <CREDIT> CR
+```
+
+The sample contains 5 transaction rows: 3 purchases with explicit reward-point values, a payment and reward points redemption/credit row. Example purchase rows above preserve the observed format and point-column structure, with identifying references, merchant names and monetary amounts replaced by placeholders; they are not records to seed. `Ref. No.` and reward columns may be blank; preserve missing values. Direction is explicit DR/CR in final amount; Source Currency and Source Amt. may differ from billed currency/amount in international cases. Preserve transaction dates even when outside listed period; do not assume rows are chronological. Bilingual/misaligned extracted labels should not cause wrong column assignment. Card summary gives consolidated earned and redeemed/expired combined fields. The sum of the 3 sample row point values is not necessarily equal to total earned for the cycle. Keep actual statement evidence separately; do not infer exact allocation of bonus points. Other pages contain generic card terms and example interest calculations, not actual ledger transactions. Stop at transaction-section boundary.
+
+# 18. Source format appendix D — Axio CSV import
+
+The actual supplied CSV is an Axio expense report for a date range in December 2026. It includes title and personal metadata lines before the tabular data and footer lines after it. CSV uses quoted fields. Recognize actual header rather than assuming first row is a transaction. The sample contained 19 financial data rows.
+
+```csv
+"","axio","EXPENSE","REPORT","","","","","","",""
+"Name","<OWNER_NAME>","","","","","","","","",""
+"Phone Number","<MASKED_PHONE>","","","","","","","","",""
+"Email","<OWNER_EMAIL>","","","","","","","","",""
+"FROM","<START_DATE>","<DATE_RANGE_FIELDS>"
+
+"DATE","TIME","PLACE","AMOUNT","DR/CR","ACCOUNT","EXPENSE","INCOME","CATEGORY","TAGS","NOTE"
+"2026-12-01","08:47 AM","AMAZON","400.00","DR","BOB credit <SUFFIX>","Yes","'-","SHOPPING","",""
+"2026-12-01","12:22 PM","<PAYER>","170","CR","ICICI  <SUFFIX>","'-","No","CREDIT","",""
+"2026-12-01","01:00 PM","<OWN_ACCOUNT>","5000","DR","Kotak <SUFFIX>","No","'-","TRANSFER","",""
+```
+
+The rows above are synthetic format examples, except the header and metadata pattern. Dates `YYYY-MM-DD`, times `hh:mm AM/PM`, account labels may contain extra spaces, card/bank descriptor and shortened suffix. `DR/CR` is event direction. `EXPENSE` and `INCOME` flags may contain `Yes`, `No`, or literal apostrophe-hyphen (`'-`) indicating not applicable; do not treat all DR as expense or all CR as income. Observed categories include UNKNOWN, FOOD & DRINKS, CREDIT, TRANSFER, SHOPPING, BILL PAYMENT, TRAVEL. Preserve original category even if mapped to app's equivalent; preserve tags and notes including blanks, handle quoted commas, encoding, blank lines and branding footer (`POWERED BY axio`). No unique bank reference column in export, so fuzzy matches require caution. Keep original CSV row and import session/row ID; do not use row amount alone for dedup. One-time Axio import only in onboarding; future general file imports remain supported separately. Allow CSV import preview, correction, undo of session and reconciliation against overlapping SMS/email/statements.
+
+# 19. Acceptance tests and quality gates
+
+Do not consider the app production-ready until it passes real build, installation, synchronization, permissions, financial accuracy and upgrade tests. Use synthetic/anonymized fixtures based on formats above; never seed private sample transactions or credentials. At minimum test:
+
+| Scenario | Expected behavior |
+|---|---|
+| Same ₹400 merchant purchase twice; each has SMS + email | Two purchases, ₹800 total, correct separate evidence |
+| Identical amount/date/merchant without unique refs | Retain candidates, flag uncertainty, no silent deletion |
+| Same email/source replayed 100 times | One source, no additional transactions |
+| Statement contains two indistinguishable rows | One-to-one matching; preserve two genuine rows |
+| Same UPI ref across own accounts, opposite directions | Link transfer, do not remove either account event |
+| Card payment bank debit and card credit | Liability settlement, no duplicate expenditure/income |
+| Declined transaction, then successful retry | Only successful purchase affects ledger |
+| Due reminder, OTP, security footer | Due notice updates bill; OTP excluded; legitimate transaction with security warning retained |
+| Unknown financial template | Evidence retained in review, not silently filtered |
+| Broken Gmail MIME part, valid messages after it | Retry persisted; subsequent messages still process |
+| Valid text size mismatch / corrupted PDF | Text warning; binary integrity enforced; failures recoverable |
+| History interrupted, trigger overlaps or token expires | Safe recovery, no duplicate import or false completion |
+| Encrypted statement wrong password | User action/retry, no partial false verification |
+| All five statement table formats | Correct row counts on original fixtures, directions, balances, refs and summaries; boilerplate ignored |
+| BOB bank credit without account suffix | No fabricated account; unique statement or user resolves |
+| BOBCARD row points blank vs explicit numeric | Blank unknown; numeric actual; estimated separately |
+| Kotak consolidated rewards | Compare actual earned with estimated total, no fake per-row actual |
+| Reward rate changes mid-cycle/new card | Correct effective-dated version; old history unchanged by default |
+| Cap boundary, rounding, exclusion, reversal, milestone | Correct according to verified official rule, traceable |
+| EMI conversion, fee, interest, GST, final rounding | Link original purchase, principal not expensed again, schedule verified |
+| Category correction | Future-only learning default; past edits require approval |
+| Tap merchant/category/chart and return | Correct exact supporting records, filters/scroll retained |
+| Income locked in dashboard, linked screens, widgets, exports | No exposure without separate biometric authorization |
+| Location denied/stale/online purchase | Transaction saved, no misleading merchant GPS |
+| Offline edits, concurrent sync, failed writes | No lost evidence, conflict visible, resumable |
+| New signed app upgrade with seeded data | Same identity/signature, migrations preserve data and settings |
+| Reinstall/new phone | Restore cloud data and onboarding completion; no repeat Axio import |
+| Wrong owner token / wrong ingestion credential | Access denied; no secrets in logs |
+| Backup/restore and key recovery | Verified recovery, no destructive reset |
+
+Also perform full dependency-resolved debug/release compilation, lint/static checks, unit/integration tests, signature validation, actual device install and upgrade, permission/device matrix, authentication/session-expiry test, end-to-end cloud/reader synchronization, import reconciliation against statements, load/quota tests for large histories, backup recovery, security/privacy review and real UI acceptance. Report what was actually run vs simulated. Store complete compiler diagnostics with file/line details, not only generic Gradle exception traces. Do not repeatedly issue speculative fixes without establishing root cause where possible.
+
+# 20. Delivery expectations, maintenance and phased rollout
+
+The owner wants a complete repository that can be pushed to their existing GitHub repository. They do not want to install development tooling or manually build the Android codebase. CI/CD should automatically generate a signed APK on code pushes or explicit workflow runs. Provide downloadable APK artifacts, version/build numbers and changelog; keep a permanent signing identity and increasing version code. Preserve the same application identity and database data on upgrades. No uninstall/reinstall needed for normal updates. Keep private credentials/signing key outside version control; configure them using secure setup instructions. Document initial cloud and email authorization setup, schema migration, secrets, deployment verification, error recovery and backups; do not ask the owner to paste live secrets into chat.
+
+Future iterations should be delivered as Git patches compatible with a clearly identified repository baseline, or a complete cumulative ZIP if patch history is ambiguous. Test patches against baseline; never overwrite uncommitted user work. If replacement ZIP is supplied, retain existing `.git` history, repository secrets, permanent signing configuration and app data. Version server and mobile behavior compatibly. Provide automatic signed APK builds, diagnostics, release notes, and optionally in-app update checking with explicit install authorization. Keep product specification, design interaction rules, schema, setup, validation/test cases, patch guidelines, roadmap and reusable reward-rule generation prompt in the repo as authoritative documentation.
+
+Suggested implementation sequence (all remaining items are requirements/roadmap, not optional omissions):
+1. Working signed APK, secure login, app lock, privacy, durable ledger and cloud/local synchronization, manual account/transaction basics and verified CI.
+2. Source ingestion and staged onboarding: Axio, SMS, Gmail, statement processing, account detection, source evidence, conservative dedup, transfers/payment/refund handling, review/undo and reconciliation.
+3. Credit cards: verified card-specific rules, estimates and actual rewards, EMI accounting, reconciliation, settings rule importer/versioning, billing and reminders.
+4. Full UX: merchant/category/card drill-down, interactive analytics, budgets/goals, recurring transactions, calendar, location maps, receipt/export and recovery.
+5. Advanced intelligence: forecasts, card optimization, spending maps, widgets, natural-language queries, financial summaries and polish; security/load/device testing.
+
+The original project encountered repeated Android build failures; no successful end-to-end signed APK was established in the prior discussion. A cumulative source version was supplied and isolated financial/parser tests were reported passing, but full Android compilation was not verified in that environment. Gmail live synchronization did complete and accepted batches, with text-size warnings and unresolved pending messages in later logs. Treat existing implementation as a private beta requiring verification, not a finalized product. This brief intentionally describes the intended full product, not just what the earlier code happened to implement. Do not repeat past implementation choices blindly or drop features due to earlier limitations.
+
+# 21. Reusable prompt to generate or update credit-card rules
+
+Once the application's safe rule schema is documented, keep this prompt as a reusable companion in Settings/documentation. The next AI must be given the actual schema and existing rule versions; do not invent incompatible JSON or executable logic.
+
+```text
+I use FinOS, a private personal finance tracker with a validated, effective-dated declarative credit-card reward engine. I want to add a new card or update an existing card's rewards without rewriting historical transactions.
+
+Card/issuer/network: <provide>
+Policy effective date and applicable historical period: <provide>
+Official product terms, MITC, reward program terms, offer links and issuer notices: <provide or research official sources>
+FinOS current reward-rule schema and supported operators: <provide>
+Existing card rule versions and relevant billing/anniversary settings: <provide>
+
+Research the authoritative terms and distinguish current from historical policies, merchant offers from base rules, and confirmed conditions from assumptions. Extract eligible/excluded MCCs, transaction channels, base/accelerated earning, caps and reset periods, post-cap rates, rounding/spend blocks, minimums, currency, reward value/redemption limits/expiry, fuel waiver, milestone/welcome/renewal bonuses, annual fee waivers, refund/EMI reversals, offer dates and stacking/exclusions. If the issuer does not disclose a detail, mark it unknown and explain the impact. Never fabricate a rule or exact MCC.
+
+Produce configuration in the exact FinOS schema, with source/effective dates and a new immutable version. Do not produce executable code or replace existing historical versions. Include examples and expected outputs covering base, accelerated, excluded, cap-crossing, refund/EMI, date-boundary and rounding cases. Validate against the provided schema; identify unsupported logic that requires a code change. Explain all uncertainties and what needs owner approval. Return a human-readable summary, importable rule configuration, validation/test cases and sources. Activation should occur only after preview and explicit confirmation.
+```
+
+# 22. Outstanding questions / evidence gaps
+
+- Real BOBCARD credit/payment/refund email examples, actual statement email headers/senders and future bank transaction email templates have not been supplied. The app should discover them safely in the owner-authorized inbox and preserve unknowns for review.
+- More months, other statement layouts, foreign transactions, refunds, supplementary cards, EMI conversions/foreclosures and offer statements may reveal additional edge cases. No claim that one sample proves all versions.
+- Exact MCC and channel are not always available from alerts or statements. Reward policies and official RBI/bank alert obligations must be checked against current effective terms before production activation.
+- Background SMS/notification/location permissions and device behavior must be tested; no guarantee of continuous access or exact historical merchant location.
+- The owner has asked for a free-hosted solution and convenience, but storage quotas, uptime, email quotas and large history behavior must be verified. Preserve backups and portability.
+- The actual Android build and end-to-end financial accuracy must be demonstrated; no more claims of a finalized codebase based only on isolated tests.
+
+**Source notes for handoff:** Statement layouts were inspected directly from the five original PDF files: Kotak savings (transaction table p.1; summary p.2), BOB savings (p.1; deposit continuation p.2), ICICI savings (pp.1–4), Kotak Cashback+ (summary p.1; transactions pp.2–3), BOBCARD Eterna (p.1). The four Gmail printouts each contain one page; the Axio report contains an 11-column transaction table. SMS patterns originate from the owner-provided examples. Identifiers/passwords are deliberately omitted. This document is sufficient to start designing parsers and synthetic tests, but not a substitute for live verification with new/changed formats.

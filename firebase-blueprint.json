@@ -1,0 +1,289 @@
+{
+  "entities": {
+    "OwnerProfile": {
+      "title": "OwnerProfile",
+      "description": "Authenticated single-owner financial profile, privacy settings, and durable onboarding state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Owner display name." },
+        "currency": { "type": "string", "description": "Primary ledger currency code (default INR)." },
+        "salaryCycleDay": { "type": "integer", "description": "Day of month (1-28) for salary/budget cycle." },
+        "themeMode": { "type": "string", "enum": ["AMOLED", "DARK", "LIGHT"] },
+        "onboardingCompleted": { "type": "boolean" },
+        "axioImportCompleted": { "type": "boolean" },
+        "incomeLockEnabled": { "type": "boolean" },
+        "appLockEnabled": { "type": "boolean" },
+        "locationCaptureEnabled": { "type": "boolean" },
+        "appLockPinHash": { "type": "string" },
+        "incomeRelockSeconds": { "type": "integer" },
+        "gmailConnected": { "type": "boolean" },
+        "gmailEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "currency", "salaryCycleDay", "themeMode", "onboardingCompleted", "axioImportCompleted", "incomeLockEnabled", "appLockEnabled", "locationCaptureEnabled", "createdAt", "updatedAt"]
+    },
+    "FinancialAccount": {
+      "title": "FinancialAccount",
+      "description": "Bank account, credit card, cash wallet, or fixed-deposit asset profile with alias masks.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "institution": { "type": "string" },
+        "accountName": { "type": "string" },
+        "accountType": { "type": "string", "enum": ["SAVINGS", "CREDIT_CARD", "CASH", "FIXED_DEPOSIT"] },
+        "maskedSuffix": { "type": "string" },
+        "aliases": { "type": "array" },
+        "balancePaise": { "type": "integer" },
+        "creditLimitPaise": { "type": "integer" },
+        "availableLimitPaise": { "type": "integer" },
+        "cardVariant": { "type": "string" },
+        "cardNetwork": { "type": "string" },
+        "billingDay": { "type": "integer" },
+        "dueDay": { "type": "integer" },
+        "anniversaryDate": { "type": "string" },
+        "lastVerifiedBalanceAtMs": { "type": "integer" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "institution", "accountName", "accountType", "maskedSuffix", "aliases", "balancePaise", "creditLimitPaise", "availableLimitPaise", "archived", "createdAt", "updatedAt"]
+    },
+    "LedgerTransaction": {
+      "title": "LedgerTransaction",
+      "description": "Canonical financial ledger event using exact minor-unit paise arithmetic and provenance tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "accountId": { "type": "string" },
+        "direction": { "type": "string", "enum": ["DR", "CR"] },
+        "kind": { "type": "string", "enum": ["EXPENSE", "INCOME", "TRANSFER", "CARD_PAYMENT", "REFUND", "REVERSAL", "CASHBACK_REDEMPTION", "FEE_TAX", "EMI_PRINCIPAL", "EMI_INTEREST", "FD_MOVEMENT", "CASH_WITHDRAWAL", "PROVISIONAL"] },
+        "amountPaise": { "type": "integer" },
+        "currency": { "type": "string" },
+        "transactionTimeMs": { "type": "integer" },
+        "postedDateMs": { "type": "integer" },
+        "displayMerchant": { "type": "string" },
+        "rawDescription": { "type": "string" },
+        "channel": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "subcategoryId": { "type": "string" },
+        "bankCategory": { "type": "string" },
+        "mccActual": { "type": "string" },
+        "mccInferred": { "type": "string" },
+        "mccConfidence": { "type": "number" },
+        "tags": { "type": "array" },
+        "note": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "linkedTransactionId": { "type": "string" },
+        "emiPlanId": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "CORROBORATED", "STATEMENT_VERIFIED", "ADJUSTED", "REVERSED", "NEEDS_REVIEW", "MANUAL"] },
+        "sourceCount": { "type": "integer" },
+        "expectedRewardPointsScaled": { "type": "integer" },
+        "expectedRewardValuePaise": { "type": "integer" },
+        "bankConfirmedPointsScaled": { "type": "integer" },
+        "rewardRuleVersionId": { "type": "string" },
+        "rewardReconciliationStatus": { "type": "string" },
+        "rewardTraceJson": { "type": "string" },
+        "locationLat": { "type": "number" },
+        "locationLng": { "type": "number" },
+        "locationLabel": { "type": "string" },
+        "locationAccuracyMeters": { "type": "number" },
+        "locationConfirmed": { "type": "boolean" },
+        "locationSource": { "type": "string" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "accountId", "direction", "kind", "amountPaise", "currency", "transactionTimeMs", "displayMerchant", "rawDescription", "channel", "categoryId", "status", "archived", "createdAt", "updatedAt"]
+    },
+    "TransactionSource": {
+      "title": "TransactionSource",
+      "description": "Immutable raw evidence captured from SMS, Gmail, notification, PDF statement, or Axio CSV.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sourceType": { "type": "string", "enum": ["SMS", "GMAIL", "NOTIFICATION", "PDF_STATEMENT", "AXIO_CSV", "MANUAL"] },
+        "externalUniqueId": { "type": "string" },
+        "sender": { "type": "string" },
+        "receivedAtMs": { "type": "integer" },
+        "rawPayload": { "type": "string" },
+        "parserVersion": { "type": "string" },
+        "confidence": { "type": "number" },
+        "transactionIds": { "type": "array" },
+        "gmailDeepLink": { "type": "string" },
+        "statementPage": { "type": "integer" },
+        "statementRowIndex": { "type": "integer" },
+        "attachmentName": { "type": "string" },
+        "diagnosticNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sourceType", "externalUniqueId", "sender", "receivedAtMs", "rawPayload", "parserVersion", "confidence", "transactionIds", "createdAt", "updatedAt"]
+    },
+    "RewardRuleVersion": {
+      "title": "RewardRuleVersion",
+      "description": "Immutable effective-dated declarative credit-card reward configuration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "cardAccountId": { "type": "string" },
+        "cardName": { "type": "string" },
+        "versionTag": { "type": "string" },
+        "effectiveFromMs": { "type": "integer" },
+        "effectiveToMs": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "ruleJson": { "type": "string" },
+        "sourceReference": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "cardAccountId", "cardName", "versionTag", "effectiveFromMs", "active", "ruleJson", "sourceReference", "createdAt", "updatedAt"]
+    },
+    "EmiPlan": {
+      "title": "EmiPlan",
+      "description": "Credit-card EMI conversion plan with amortization schedule linked to original purchase.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "accountId": { "type": "string" },
+        "merchant": { "type": "string" },
+        "convertedPrincipalPaise": { "type": "integer" },
+        "annualInterestRateBps": { "type": "integer" },
+        "tenureMonths": { "type": "integer" },
+        "totalInterestPaise": { "type": "integer" },
+        "processingFeePaise": { "type": "integer" },
+        "gstEstimatePaise": { "type": "integer" },
+        "regularEmiPaise": { "type": "integer" },
+        "conversionDateMs": { "type": "integer" },
+        "originalTransactionId": { "type": "string" },
+        "referenceNumber": { "type": "string" },
+        "repaymentAlias": { "type": "string" },
+        "paidInstallments": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "CLOSED", "FORECLOSED"] },
+        "scheduleJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "accountId", "merchant", "convertedPrincipalPaise", "annualInterestRateBps", "tenureMonths", "totalInterestPaise", "processingFeePaise", "regularEmiPaise", "conversionDateMs", "status", "scheduleJson", "createdAt", "updatedAt"]
+    },
+    "Budget": {
+      "title": "Budget",
+      "description": "Category or monthly spending budget with carryover support.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "limitPaise": { "type": "integer" },
+        "periodType": { "type": "string", "enum": ["MONTHLY", "SALARY_CYCLE", "WEEKLY"] },
+        "carryoverEnabled": { "type": "boolean" },
+        "cycleStartDay": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "categoryId", "limitPaise", "periodType", "carryoverEnabled", "createdAt", "updatedAt"]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "Personal savings or emergency-fund target.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "targetPaise": { "type": "integer" },
+        "savedPaise": { "type": "integer" },
+        "deadlineMs": { "type": "integer" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "targetPaise", "savedPaise", "deadlineMs", "createdAt", "updatedAt"]
+    },
+    "CategoryRule": {
+      "title": "CategoryRule",
+      "description": "Prospective merchant-to-category learning rule.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "merchantPattern": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "subcategoryId": { "type": "string" },
+        "channelFilter": { "type": "string" },
+        "priority": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "merchantPattern", "categoryId", "priority", "createdAt", "updatedAt"]
+    },
+    "StatementRecord": {
+      "title": "StatementRecord",
+      "description": "Reconciled monthly bank or credit-card statement metadata and reward summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "accountId": { "type": "string" },
+        "issuer": { "type": "string" },
+        "periodStartMs": { "type": "integer" },
+        "periodEndMs": { "type": "integer" },
+        "openingBalancePaise": { "type": "integer" },
+        "closingBalancePaise": { "type": "integer" },
+        "parsedRowCount": { "type": "integer" },
+        "verifiedRowCount": { "type": "integer" },
+        "reconciliationStatus": { "type": "string", "enum": ["RECONCILED", "VARIANCE_DETECTED", "PARTIAL", "FAILED"] },
+        "rewardOpeningScaled": { "type": "integer" },
+        "rewardEarnedScaled": { "type": "integer" },
+        "rewardRedeemedExpiredScaled": { "type": "integer" },
+        "rewardClosingScaled": { "type": "integer" },
+        "estimatedEarnedScaled": { "type": "integer" },
+        "variancePointsScaled": { "type": "integer" },
+        "fileName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "accountId", "issuer", "periodStartMs", "periodEndMs", "openingBalancePaise", "closingBalancePaise", "parsedRowCount", "verifiedRowCount", "reconciliationStatus", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/OwnerProfile" },
+      "description": "Owner profile, privacy preferences, and persistent onboarding flags."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/FinancialAccount" },
+      "description": "Owner bank accounts, credit cards, cash wallets, and FD trackers."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/LedgerTransaction" },
+      "description": "Owner canonical financial ledger transactions."
+    },
+    "/users/{userId}/sources/{sourceId}": {
+      "schema": { "$ref": "#/entities/TransactionSource" },
+      "description": "Immutable raw source provenance records."
+    },
+    "/users/{userId}/rewardRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/RewardRuleVersion" },
+      "description": "Immutable versioned declarative credit-card reward rules."
+    },
+    "/users/{userId}/emiPlans/{planId}": {
+      "schema": { "$ref": "#/entities/EmiPlan" },
+      "description": "Credit-card EMI conversions and amortization schedules."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/Budget" },
+      "description": "Owner spending budgets."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/SavingsGoal" },
+      "description": "Owner savings goals."
+    },
+    "/users/{userId}/categoryRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/CategoryRule" },
+      "description": "Smart merchant categorization rules."
+    },
+    "/users/{userId}/statements/{statementId}": {
+      "schema": { "$ref": "#/entities/StatementRecord" },
+      "description": "Reconciled monthly bank and credit-card statements."
+    }
+  }
+}

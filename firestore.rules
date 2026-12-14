@@ -1,0 +1,413 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBoundedStringList(arr, maxCount) {
+      return arr is list && arr.size() <= maxCount && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // --- Entity Validation Helpers ---
+
+    function isValidOwnerProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.currency is string && data.currency.size() == 3 &&
+        data.salaryCycleDay is int && data.salaryCycleDay >= 1 && data.salaryCycleDay <= 28 &&
+        data.themeMode in ['AMOLED', 'DARK', 'LIGHT'] &&
+        data.onboardingCompleted is bool &&
+        data.axioImportCompleted is bool &&
+        data.incomeLockEnabled is bool &&
+        data.appLockEnabled is bool &&
+        data.locationCaptureEnabled is bool &&
+        (!('appLockPinHash' in data) || data.appLockPinHash == null || (data.appLockPinHash is string && data.appLockPinHash.size() <= 128)) &&
+        (!('incomeRelockSeconds' in data) || data.incomeRelockSeconds == null || (data.incomeRelockSeconds is int && data.incomeRelockSeconds >= 0 && data.incomeRelockSeconds <= 3600)) &&
+        (!('gmailConnected' in data) || data.gmailConnected == null || data.gmailConnected is bool) &&
+        (!('gmailEmail' in data) || data.gmailEmail == null || (data.gmailEmail is string && data.gmailEmail.size() <= 160));
+    }
+
+    function isValidFinancialAccount(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.institution is string && data.institution.size() >= 1 && data.institution.size() <= 80 &&
+        data.accountName is string && data.accountName.size() >= 1 && data.accountName.size() <= 100 &&
+        data.accountType in ['SAVINGS', 'CREDIT_CARD', 'CASH', 'FIXED_DEPOSIT'] &&
+        data.maskedSuffix is string && data.maskedSuffix.size() <= 32 &&
+        isBoundedStringList(data.aliases, 20) &&
+        data.balancePaise is int &&
+        data.creditLimitPaise is int && data.creditLimitPaise >= 0 &&
+        data.availableLimitPaise is int && data.availableLimitPaise >= 0 &&
+        data.archived is bool &&
+        (!('cardVariant' in data) || data.cardVariant == null || (data.cardVariant is string && data.cardVariant.size() <= 80)) &&
+        (!('cardNetwork' in data) || data.cardNetwork == null || (data.cardNetwork is string && data.cardNetwork.size() <= 40)) &&
+        (!('billingDay' in data) || data.billingDay == null || (data.billingDay is int && data.billingDay >= 1 && data.billingDay <= 31)) &&
+        (!('dueDay' in data) || data.dueDay == null || (data.dueDay is int && data.dueDay >= 1 && data.dueDay <= 31)) &&
+        (!('anniversaryDate' in data) || data.anniversaryDate == null || (data.anniversaryDate is string && data.anniversaryDate.size() <= 32)) &&
+        (!('lastVerifiedBalanceAtMs' in data) || data.lastVerifiedBalanceAtMs == null || data.lastVerifiedBalanceAtMs is int);
+    }
+
+    function isValidLedgerTransaction(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 128 &&
+        data.direction in ['DR', 'CR'] &&
+        data.kind in ['EXPENSE', 'INCOME', 'TRANSFER', 'CARD_PAYMENT', 'REFUND', 'REVERSAL', 'CASHBACK_REDEMPTION', 'FEE_TAX', 'EMI_PRINCIPAL', 'EMI_INTEREST', 'FD_MOVEMENT', 'CASH_WITHDRAWAL', 'PROVISIONAL'] &&
+        data.amountPaise is int && data.amountPaise >= 0 &&
+        data.currency is string && data.currency.size() == 3 &&
+        data.transactionTimeMs is int && data.transactionTimeMs > 0 &&
+        data.displayMerchant is string && data.displayMerchant.size() >= 1 && data.displayMerchant.size() <= 160 &&
+        data.rawDescription is string && data.rawDescription.size() <= 1000 &&
+        data.channel is string && data.channel.size() >= 1 && data.channel.size() <= 40 &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64 &&
+        data.status in ['PENDING', 'CORROBORATED', 'STATEMENT_VERIFIED', 'ADJUSTED', 'REVERSED', 'NEEDS_REVIEW', 'MANUAL'] &&
+        data.archived is bool &&
+        (!('postedDateMs' in data) || data.postedDateMs == null || data.postedDateMs is int) &&
+        (!('subcategoryId' in data) || data.subcategoryId == null || (data.subcategoryId is string && data.subcategoryId.size() <= 64)) &&
+        (!('bankCategory' in data) || data.bankCategory == null || (data.bankCategory is string && data.bankCategory.size() <= 80)) &&
+        (!('mccActual' in data) || data.mccActual == null || (data.mccActual is string && data.mccActual.size() <= 16)) &&
+        (!('mccInferred' in data) || data.mccInferred == null || (data.mccInferred is string && data.mccInferred.size() <= 64)) &&
+        (!('mccConfidence' in data) || data.mccConfidence == null || data.mccConfidence is number) &&
+        (!('tags' in data) || data.tags == null || isBoundedStringList(data.tags, 15)) &&
+        (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 500)) &&
+        (!('referenceId' in data) || data.referenceId == null || (data.referenceId is string && data.referenceId.size() <= 128)) &&
+        (!('linkedTransactionId' in data) || data.linkedTransactionId == null || (data.linkedTransactionId is string && data.linkedTransactionId.size() <= 128)) &&
+        (!('emiPlanId' in data) || data.emiPlanId == null || (data.emiPlanId is string && data.emiPlanId.size() <= 128)) &&
+        (!('sourceCount' in data) || data.sourceCount == null || (data.sourceCount is int && data.sourceCount >= 0)) &&
+        (!('expectedRewardPointsScaled' in data) || data.expectedRewardPointsScaled == null || data.expectedRewardPointsScaled is int) &&
+        (!('expectedRewardValuePaise' in data) || data.expectedRewardValuePaise == null || data.expectedRewardValuePaise is int) &&
+        (!('bankConfirmedPointsScaled' in data) || data.bankConfirmedPointsScaled == null || data.bankConfirmedPointsScaled is int) &&
+        (!('rewardRuleVersionId' in data) || data.rewardRuleVersionId == null || (data.rewardRuleVersionId is string && data.rewardRuleVersionId.size() <= 128)) &&
+        (!('rewardReconciliationStatus' in data) || data.rewardReconciliationStatus == null || (data.rewardReconciliationStatus is string && data.rewardReconciliationStatus.size() <= 40)) &&
+        (!('rewardTraceJson' in data) || data.rewardTraceJson == null || (data.rewardTraceJson is string && data.rewardTraceJson.size() <= 4000)) &&
+        (!('locationLat' in data) || data.locationLat == null || data.locationLat is number) &&
+        (!('locationLng' in data) || data.locationLng == null || data.locationLng is number) &&
+        (!('locationLabel' in data) || data.locationLabel == null || (data.locationLabel is string && data.locationLabel.size() <= 200)) &&
+        (!('locationAccuracyMeters' in data) || data.locationAccuracyMeters == null || data.locationAccuracyMeters is number) &&
+        (!('locationConfirmed' in data) || data.locationConfirmed == null || data.locationConfirmed is bool) &&
+        (!('locationSource' in data) || data.locationSource == null || (data.locationSource is string && data.locationSource.size() <= 40));
+    }
+
+    function isValidTransactionSource(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.sourceType in ['SMS', 'GMAIL', 'NOTIFICATION', 'PDF_STATEMENT', 'AXIO_CSV', 'MANUAL'] &&
+        data.externalUniqueId is string && data.externalUniqueId.size() >= 1 && data.externalUniqueId.size() <= 256 &&
+        data.sender is string && data.sender.size() <= 200 &&
+        data.receivedAtMs is int && data.receivedAtMs > 0 &&
+        data.rawPayload is string && data.rawPayload.size() <= 25000 &&
+        data.parserVersion is string && data.parserVersion.size() >= 1 && data.parserVersion.size() <= 40 &&
+        data.confidence is number && data.confidence >= 0 && data.confidence <= 1 &&
+        isBoundedStringList(data.transactionIds, 50) &&
+        (!('gmailDeepLink' in data) || data.gmailDeepLink == null || (data.gmailDeepLink is string && data.gmailDeepLink.size() <= 500)) &&
+        (!('statementPage' in data) || data.statementPage == null || data.statementPage is int) &&
+        (!('statementRowIndex' in data) || data.statementRowIndex == null || data.statementRowIndex is int) &&
+        (!('attachmentName' in data) || data.attachmentName == null || (data.attachmentName is string && data.attachmentName.size() <= 200)) &&
+        (!('diagnosticNote' in data) || data.diagnosticNote == null || (data.diagnosticNote is string && data.diagnosticNote.size() <= 500));
+    }
+
+    function isValidRewardRuleVersion(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.cardAccountId is string && data.cardAccountId.size() >= 1 && data.cardAccountId.size() <= 128 &&
+        data.cardName is string && data.cardName.size() >= 1 && data.cardName.size() <= 100 &&
+        data.versionTag is string && data.versionTag.size() >= 1 && data.versionTag.size() <= 40 &&
+        data.effectiveFromMs is int && data.effectiveFromMs > 0 &&
+        data.active is bool &&
+        data.ruleJson is string && data.ruleJson.size() >= 2 && data.ruleJson.size() <= 40000 &&
+        data.sourceReference is string && data.sourceReference.size() <= 500 &&
+        (!('effectiveToMs' in data) || data.effectiveToMs == null || data.effectiveToMs is int);
+    }
+
+    function isValidEmiPlan(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 128 &&
+        data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 160 &&
+        data.convertedPrincipalPaise is int && data.convertedPrincipalPaise > 0 &&
+        data.annualInterestRateBps is int && data.annualInterestRateBps >= 0 &&
+        data.tenureMonths is int && data.tenureMonths >= 1 && data.tenureMonths <= 120 &&
+        data.totalInterestPaise is int && data.totalInterestPaise >= 0 &&
+        data.processingFeePaise is int && data.processingFeePaise >= 0 &&
+        data.regularEmiPaise is int && data.regularEmiPaise > 0 &&
+        data.conversionDateMs is int && data.conversionDateMs > 0 &&
+        data.status in ['ACTIVE', 'CLOSED', 'FORECLOSED'] &&
+        data.scheduleJson is string && data.scheduleJson.size() <= 30000 &&
+        (!('originalTransactionId' in data) || data.originalTransactionId == null || (data.originalTransactionId is string && data.originalTransactionId.size() <= 128)) &&
+        (!('referenceNumber' in data) || data.referenceNumber == null || (data.referenceNumber is string && data.referenceNumber.size() <= 128)) &&
+        (!('repaymentAlias' in data) || data.repaymentAlias == null || (data.repaymentAlias is string && data.repaymentAlias.size() <= 64)) &&
+        (!('gstEstimatePaise' in data) || data.gstEstimatePaise == null || (data.gstEstimatePaise is int && data.gstEstimatePaise >= 0)) &&
+        (!('paidInstallments' in data) || data.paidInstallments == null || (data.paidInstallments is int && data.paidInstallments >= 0));
+    }
+
+    function isValidBudget(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64 &&
+        data.limitPaise is int && data.limitPaise > 0 &&
+        data.periodType in ['MONTHLY', 'SALARY_CYCLE', 'WEEKLY'] &&
+        data.carryoverEnabled is bool &&
+        (!('cycleStartDay' in data) || data.cycleStartDay == null || (data.cycleStartDay is int && data.cycleStartDay >= 1 && data.cycleStartDay <= 28));
+    }
+
+    function isValidSavingsGoal(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.targetPaise is int && data.targetPaise > 0 &&
+        data.savedPaise is int && data.savedPaise >= 0 &&
+        data.deadlineMs is int && data.deadlineMs > 0 &&
+        (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 300));
+    }
+
+    function isValidCategoryRule(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.merchantPattern is string && data.merchantPattern.size() >= 1 && data.merchantPattern.size() <= 120 &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64 &&
+        data.priority is int && data.priority >= 0 && data.priority <= 1000 &&
+        (!('subcategoryId' in data) || data.subcategoryId == null || (data.subcategoryId is string && data.subcategoryId.size() <= 64)) &&
+        (!('channelFilter' in data) || data.channelFilter == null || (data.channelFilter is string && data.channelFilter.size() <= 40));
+    }
+
+    function isValidStatementRecord(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 128 &&
+        data.issuer is string && data.issuer.size() >= 1 && data.issuer.size() <= 80 &&
+        data.periodStartMs is int && data.periodStartMs > 0 &&
+        data.periodEndMs is int && data.periodEndMs >= data.periodStartMs &&
+        data.openingBalancePaise is int &&
+        data.closingBalancePaise is int &&
+        data.parsedRowCount is int && data.parsedRowCount >= 0 &&
+        data.verifiedRowCount is int && data.verifiedRowCount >= 0 &&
+        data.reconciliationStatus in ['RECONCILED', 'VARIANCE_DETECTED', 'PARTIAL', 'FAILED'] &&
+        (!('rewardOpeningScaled' in data) || data.rewardOpeningScaled == null || data.rewardOpeningScaled is int) &&
+        (!('rewardEarnedScaled' in data) || data.rewardEarnedScaled == null || data.rewardEarnedScaled is int) &&
+        (!('rewardRedeemedExpiredScaled' in data) || data.rewardRedeemedExpiredScaled == null || data.rewardRedeemedExpiredScaled is int) &&
+        (!('rewardClosingScaled' in data) || data.rewardClosingScaled == null || data.rewardClosingScaled is int) &&
+        (!('estimatedEarnedScaled' in data) || data.estimatedEarnedScaled == null || data.estimatedEarnedScaled is int) &&
+        (!('variancePointsScaled' in data) || data.variancePointsScaled == null || data.variancePointsScaled is int) &&
+        (!('fileName' in data) || data.fileName == null || (data.fileName is string && data.fileName.size() <= 200));
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) && isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'currency', 'salaryCycleDay', 'themeMode', 'onboardingCompleted', 'axioImportCompleted', 'incomeLockEnabled', 'appLockEnabled', 'locationCaptureEnabled', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'currency', 'salaryCycleDay', 'themeMode', 'onboardingCompleted', 'axioImportCompleted', 'incomeLockEnabled', 'appLockEnabled', 'locationCaptureEnabled', 'appLockPinHash', 'incomeRelockSeconds', 'gmailConnected', 'gmailEmail', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidOwnerProfile(incoming());
+
+      allow update: if isOwner(userId) && isValidId(userId) &&
+        isValidOwnerProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'currency', 'salaryCycleDay', 'themeMode', 'onboardingCompleted', 'axioImportCompleted', 'incomeLockEnabled', 'appLockEnabled', 'locationCaptureEnabled', 'appLockPinHash', 'incomeRelockSeconds', 'gmailConnected', 'gmailEmail', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // 1. Accounts
+      match /accounts/{accountId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(accountId);
+        allow create: if isOwner(userId) && isValidId(accountId) &&
+          incoming().keys().hasAll(['userId', 'institution', 'accountName', 'accountType', 'maskedSuffix', 'aliases', 'balancePaise', 'creditLimitPaise', 'availableLimitPaise', 'archived', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'institution', 'accountName', 'accountType', 'maskedSuffix', 'aliases', 'balancePaise', 'creditLimitPaise', 'availableLimitPaise', 'cardVariant', 'cardNetwork', 'billingDay', 'dueDay', 'anniversaryDate', 'lastVerifiedBalanceAtMs', 'archived', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidFinancialAccount(incoming());
+        allow update: if isOwner(userId) && isValidId(accountId) &&
+          isValidFinancialAccount(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['institution', 'accountName', 'accountType', 'maskedSuffix', 'aliases', 'balancePaise', 'creditLimitPaise', 'availableLimitPaise', 'cardVariant', 'cardNetwork', 'billingDay', 'dueDay', 'anniversaryDate', 'lastVerifiedBalanceAtMs', 'archived', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(accountId);
+      }
+
+      // 2. Canonical Ledger Transactions
+      match /transactions/{transactionId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(transactionId);
+        allow create: if isOwner(userId) && isValidId(transactionId) &&
+          incoming().keys().hasAll(['userId', 'accountId', 'direction', 'kind', 'amountPaise', 'currency', 'transactionTimeMs', 'displayMerchant', 'rawDescription', 'channel', 'categoryId', 'status', 'archived', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'accountId', 'direction', 'kind', 'amountPaise', 'currency', 'transactionTimeMs', 'postedDateMs', 'displayMerchant', 'rawDescription', 'channel', 'categoryId', 'subcategoryId', 'bankCategory', 'mccActual', 'mccInferred', 'mccConfidence', 'tags', 'note', 'referenceId', 'linkedTransactionId', 'emiPlanId', 'status', 'sourceCount', 'expectedRewardPointsScaled', 'expectedRewardValuePaise', 'bankConfirmedPointsScaled', 'rewardRuleVersionId', 'rewardReconciliationStatus', 'rewardTraceJson', 'locationLat', 'locationLng', 'locationLabel', 'locationAccuracyMeters', 'locationConfirmed', 'locationSource', 'archived', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidLedgerTransaction(incoming());
+        allow update: if isOwner(userId) && isValidId(transactionId) &&
+          isValidLedgerTransaction(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['accountId', 'direction', 'kind', 'amountPaise', 'transactionTimeMs', 'postedDateMs', 'displayMerchant', 'channel', 'categoryId', 'subcategoryId', 'bankCategory', 'mccActual', 'mccInferred', 'mccConfidence', 'tags', 'note', 'referenceId', 'linkedTransactionId', 'emiPlanId', 'status', 'sourceCount', 'expectedRewardPointsScaled', 'expectedRewardValuePaise', 'bankConfirmedPointsScaled', 'rewardRuleVersionId', 'rewardReconciliationStatus', 'rewardTraceJson', 'locationLat', 'locationLng', 'locationLabel', 'locationAccuracyMeters', 'locationConfirmed', 'locationSource', 'archived', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(transactionId);
+      }
+
+      // 3. Immutable Raw Sources (rawPayload/sender/externalUniqueId cannot be edited after create)
+      match /sources/{sourceId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(sourceId);
+        allow create: if isOwner(userId) && isValidId(sourceId) &&
+          incoming().keys().hasAll(['userId', 'sourceType', 'externalUniqueId', 'sender', 'receivedAtMs', 'rawPayload', 'parserVersion', 'confidence', 'transactionIds', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'sourceType', 'externalUniqueId', 'sender', 'receivedAtMs', 'rawPayload', 'parserVersion', 'confidence', 'transactionIds', 'gmailDeepLink', 'statementPage', 'statementRowIndex', 'attachmentName', 'diagnosticNote', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidTransactionSource(incoming());
+        allow update: if isOwner(userId) && isValidId(sourceId) &&
+          isValidTransactionSource(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().rawPayload == existing().rawPayload &&
+          incoming().externalUniqueId == existing().externalUniqueId &&
+          incoming().sender == existing().sender &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['transactionIds', 'diagnosticNote', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // 4. Versioned Reward Rules (ruleJson & effectiveFromMs immutable; only active/effectiveToMs toggleable)
+      match /rewardRules/{ruleId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(ruleId);
+        allow create: if isOwner(userId) && isValidId(ruleId) &&
+          incoming().keys().hasAll(['userId', 'cardAccountId', 'cardName', 'versionTag', 'effectiveFromMs', 'active', 'ruleJson', 'sourceReference', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'cardAccountId', 'cardName', 'versionTag', 'effectiveFromMs', 'effectiveToMs', 'active', 'ruleJson', 'sourceReference', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidRewardRuleVersion(incoming());
+        allow update: if isOwner(userId) && isValidId(ruleId) &&
+          isValidRewardRuleVersion(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().ruleJson == existing().ruleJson &&
+          incoming().effectiveFromMs == existing().effectiveFromMs &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['active', 'effectiveToMs', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // 5. EMI Plans
+      match /emiPlans/{planId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(planId);
+        allow create: if isOwner(userId) && isValidId(planId) &&
+          incoming().keys().hasAll(['userId', 'accountId', 'merchant', 'convertedPrincipalPaise', 'annualInterestRateBps', 'tenureMonths', 'totalInterestPaise', 'processingFeePaise', 'regularEmiPaise', 'conversionDateMs', 'status', 'scheduleJson', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'accountId', 'merchant', 'convertedPrincipalPaise', 'annualInterestRateBps', 'tenureMonths', 'totalInterestPaise', 'processingFeePaise', 'gstEstimatePaise', 'regularEmiPaise', 'conversionDateMs', 'originalTransactionId', 'referenceNumber', 'repaymentAlias', 'paidInstallments', 'status', 'scheduleJson', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidEmiPlan(incoming());
+        allow update: if isOwner(userId) && isValidId(planId) &&
+          isValidEmiPlan(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['originalTransactionId', 'gstEstimatePaise', 'paidInstallments', 'status', 'scheduleJson', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(planId);
+      }
+
+      // 6. Budgets
+      match /budgets/{budgetId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(budgetId);
+        allow create: if isOwner(userId) && isValidId(budgetId) &&
+          incoming().keys().hasAll(['userId', 'name', 'categoryId', 'limitPaise', 'periodType', 'carryoverEnabled', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'categoryId', 'limitPaise', 'periodType', 'carryoverEnabled', 'cycleStartDay', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidBudget(incoming());
+        allow update: if isOwner(userId) && isValidId(budgetId) &&
+          isValidBudget(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'categoryId', 'limitPaise', 'periodType', 'carryoverEnabled', 'cycleStartDay', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(budgetId);
+      }
+
+      // 7. Savings Goals
+      match /goals/{goalId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(goalId);
+        allow create: if isOwner(userId) && isValidId(goalId) &&
+          incoming().keys().hasAll(['userId', 'name', 'targetPaise', 'savedPaise', 'deadlineMs', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'targetPaise', 'savedPaise', 'deadlineMs', 'note', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidSavingsGoal(incoming());
+        allow update: if isOwner(userId) && isValidId(goalId) &&
+          isValidSavingsGoal(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'targetPaise', 'savedPaise', 'deadlineMs', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(goalId);
+      }
+
+      // 8. Category Rules
+      match /categoryRules/{ruleId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(ruleId);
+        allow create: if isOwner(userId) && isValidId(ruleId) &&
+          incoming().keys().hasAll(['userId', 'merchantPattern', 'categoryId', 'priority', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'merchantPattern', 'categoryId', 'subcategoryId', 'channelFilter', 'priority', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidCategoryRule(incoming());
+        allow update: if isOwner(userId) && isValidId(ruleId) &&
+          isValidCategoryRule(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['merchantPattern', 'categoryId', 'subcategoryId', 'channelFilter', 'priority', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(ruleId);
+      }
+
+      // 9. Statement Reconciliation Records
+      match /statements/{statementId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(statementId);
+        allow create: if isOwner(userId) && isValidId(statementId) &&
+          incoming().keys().hasAll(['userId', 'accountId', 'issuer', 'periodStartMs', 'periodEndMs', 'openingBalancePaise', 'closingBalancePaise', 'parsedRowCount', 'verifiedRowCount', 'reconciliationStatus', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'accountId', 'issuer', 'periodStartMs', 'periodEndMs', 'openingBalancePaise', 'closingBalancePaise', 'parsedRowCount', 'verifiedRowCount', 'reconciliationStatus', 'rewardOpeningScaled', 'rewardEarnedScaled', 'rewardRedeemedExpiredScaled', 'rewardClosingScaled', 'estimatedEarnedScaled', 'variancePointsScaled', 'fileName', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidStatementRecord(incoming());
+        allow update: if isOwner(userId) && isValidId(statementId) &&
+          isValidStatementRecord(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['verifiedRowCount', 'reconciliationStatus', 'estimatedEarnedScaled', 'variancePointsScaled', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(statementId);
+      }
+    }
+  }
+}
