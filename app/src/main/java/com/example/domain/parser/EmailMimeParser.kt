@@ -70,16 +70,42 @@ object EmailMimeParser {
         val sizeMismatchWarning: String?
     )
 
-    fun decodeBase64Url(encoded: String, reportedSizeBytes: Int? = null): DecodedPayload {
-        val cleaned = encoded.replace("\\s".toRegex(), "")
-            .replace('-', '+')
-            .replace('_', '/')
-        val padded = when (cleaned.length % 4) {
-            2 -> "$cleaned=="
-            3 -> "$cleaned="
-            else -> cleaned
+    private val base64DecodeTable = IntArray(256) { -1 }.apply {
+        for (i in 'A'..'Z') this[i.code] = i - 'A'
+        for (i in 'a'..'z') this[i.code] = i - 'a' + 26
+        for (i in '0'..'9') this[i.code] = i - '0' + 52
+        this['+'.code] = 62
+        this['-'.code] = 62
+        this['/'.code] = 63
+        this['_'.code] = 63
+    }
+
+    private fun decodeBase64Bytes(input: String): ByteArray {
+        val cleaned = input.replace("\\s".toRegex(), "")
+        if (cleaned.isEmpty()) return ByteArray(0)
+        val out = ByteArray((cleaned.length * 3) / 4 + 3)
+        var outIdx = 0
+        var buffer = 0
+        var bits = 0
+        for (ch in cleaned) {
+            if (ch == '=') break
+            val code = ch.code
+            val value = if (code < 256) base64DecodeTable[code] else -1
+            if (value < 0) {
+                throw IllegalArgumentException("Illegal base64 character: $ch")
+            }
+            buffer = (buffer shl 6) or value
+            bits += 6
+            if (bits >= 8) {
+                bits -= 8
+                out[outIdx++] = ((buffer shr bits) and 0xFF).toByte()
+            }
         }
-        val bytes = java.util.Base64.getDecoder().decode(padded)
+        return out.copyOf(outIdx)
+    }
+
+    fun decodeBase64Url(encoded: String, reportedSizeBytes: Int? = null): DecodedPayload {
+        val bytes = decodeBase64Bytes(encoded)
         val text = String(bytes, Charsets.UTF_8)
         val warning = if (reportedSizeBytes != null && reportedSizeBytes > 0 && bytes.size != reportedSizeBytes) {
             "MIME reported size ($reportedSizeBytes B) differed from decoded size (${bytes.size} B); text preserved."
