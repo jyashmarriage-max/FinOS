@@ -68,7 +68,7 @@ jobs:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n' | base64 -d > app/google-services.json
             echo "Restored app/google-services.json from GitHub Secret."
           elif [ -f app/google-services.json ]; then
             echo "Using repository app/google-services.json."
@@ -82,10 +82,10 @@ jobs:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
             echo "Restored debug.keystore from debug.keystore.base64."
           elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > debug.keystore
+            echo "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > debug.keystore
             echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
           else
             keytool -genkey -v \
@@ -97,8 +97,9 @@ jobs:
               -keysize 2048 \
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated fallback debug.keystore."
+            echo "::warning::debug.keystore.base64 not found; generated fresh debug.keystore (uninstall any older APK signed with another key first)."
           fi
+          keytool -list -v -keystore debug.keystore -storepass android | grep -E "Alias name|SHA1:|SHA256:|Valid from"
 
       - name: Restore Release Keystore (Release builds only)
         if: ${{ github.event.inputs.build_type == 'release' }}
@@ -111,7 +112,7 @@ jobs:
             echo "::error::Release builds require RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD GitHub Secrets."
             exit 1
           fi
-          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+          echo "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > my-upload-key.jks
           echo "Restored my-upload-key.jks for release signing."
 
       - name: Run Unit & Financial Acceptance Tests
@@ -120,16 +121,35 @@ jobs:
       - name: Run Android Lint Check
         run: ${{ steps.gradle_runner.outputs.cmd }} :app:lintDebug --stacktrace
 
-      - name: Build Debug APK
+      - name: Build, Align (16KB) & Sign (v1+v2+v3) Debug APK
         if: ${{ (github.event.inputs.build_type || 'debug') != 'release' }}
         run: |
           ${{ steps.gradle_runner.outputs.cmd }} :app:assembleDebug --stacktrace
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/FinOS-debug-build${GITHUB_RUN_NUMBER}.apk"
+          BT_DIR=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -n 1)
+          RAW_APK="app/build/outputs/apk/debug/app-debug.apk"
+          ALIGNED_APK="dist/app-debug-aligned.apk"
+          FINAL_APK="dist/FinOS-debug-build${GITHUB_RUN_NUMBER}.apk"
+
+          "$BT_DIR/zipalign" -P 16 -f 4 "$RAW_APK" "$ALIGNED_APK"
+          "$BT_DIR/apksigner" sign \
+            --ks debug.keystore \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$FINAL_APK" \
+            "$ALIGNED_APK"
+          rm -f "$ALIGNED_APK" "${FINAL_APK}.idsig"
+
+          "$BT_DIR/zipalign" -c -P 16 4 "$FINAL_APK"
+          "$BT_DIR/apksigner" verify --verbose --print-certs "$FINAL_APK"
           ls -lh dist/
           sha256sum dist/*.apk
 
-      - name: Build Release APK
+      - name: Build, Align (16KB) & Sign (v1+v2+v3) Release APK
         if: ${{ github.event.inputs.build_type == 'release' }}
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
@@ -138,7 +158,26 @@ jobs:
         run: |
           ${{ steps.gradle_runner.outputs.cmd }} :app:assembleRelease --stacktrace
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/FinOS-release-build${GITHUB_RUN_NUMBER}.apk"
+          BT_DIR=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -n 1)
+          RAW_APK="app/build/outputs/apk/release/app-release.apk"
+          ALIGNED_APK="dist/app-release-aligned.apk"
+          FINAL_APK="dist/FinOS-release-build${GITHUB_RUN_NUMBER}.apk"
+
+          "$BT_DIR/zipalign" -P 16 -f 4 "$RAW_APK" "$ALIGNED_APK"
+          "$BT_DIR/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias upload \
+            --ks-pass env:STORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$FINAL_APK" \
+            "$ALIGNED_APK"
+          rm -f "$ALIGNED_APK" "${FINAL_APK}.idsig"
+
+          "$BT_DIR/zipalign" -c -P 16 4 "$FINAL_APK"
+          "$BT_DIR/apksigner" verify --verbose --print-certs "$FINAL_APK"
           ls -lh dist/
           sha256sum dist/*.apk
 
