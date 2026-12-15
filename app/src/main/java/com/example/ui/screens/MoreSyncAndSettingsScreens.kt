@@ -3,10 +3,13 @@ package com.example.ui.screens
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sms
@@ -213,12 +217,20 @@ fun SyncCenterScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var gmailError by remember { mutableStateOf<String?>(null) }
-    val notifEnabled = remember { FinOsNotificationListenerService.isEnabled(context) }
+    var notifEnabled by remember { mutableStateOf(FinOsNotificationListenerService.isEnabled(context)) }
+    var smsGranted by remember { mutableStateOf(SmsInboxScanner.hasReadSmsPermission(context)) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        notifEnabled = FinOsNotificationListenerService.isEnabled(context)
+        smsGranted = SmsInboxScanner.hasReadSmsPermission(context)
+    }
 
     val smsPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        if (grants[Manifest.permission.READ_SMS] == true) onTriggerSmsSync()
+        val granted = grants[Manifest.permission.READ_SMS] == true
+        smsGranted = granted
+        if (granted) onTriggerSmsSync()
     }
 
     val gmailConsentLauncher = rememberLauncherForActivityResult(
@@ -278,14 +290,29 @@ fun SyncCenterScreen(
 
             // Read-Only Gmail Sync
             item {
+                val instantReady = notifEnabled || smsGranted
                 FinOsGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Rounded.Email, contentDescription = null, tint = ElectricCyan)
-                        Text("On-Device Gmail Sync (gmail.readonly)", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Email, contentDescription = null, tint = ElectricCyan)
+                            Text("On-Device Gmail Sync", style = MaterialTheme.typography.titleMedium)
+                        }
+                        StatusBadge(
+                            label = if (instantReady) "Instant Trigger Ready" else "Enable Listener",
+                            tint = if (instantReady) LuminousEmerald else ChampagneGold
+                        )
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Fetches only verified banking & card domains (Kotak, BOB, ICICI, BOBCARD). Decodes Base64URL MIME on-device.",
+                        "Fetches verified banking & card alerts (Kotak, BOB, ICICI, BOBCARD). Automatically refreshes the moment a payment email, SMS, or bank/UPI notification arrives—capturing a fresh GPS pin if enabled.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -295,7 +322,7 @@ fun SyncCenterScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Background 15-min polling", style = MaterialTheme.typography.bodyMedium)
+                        Text("Fallback 15-min background sync", style = MaterialTheme.typography.bodyMedium)
                         Switch(checked = state.periodicGmailSyncEnabled, onCheckedChange = onTogglePeriodicGmail)
                     }
                     Spacer(Modifier.height(8.dp))
@@ -325,8 +352,14 @@ fun SyncCenterScreen(
                 FinOsGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Rounded.Sms, contentDescription = null, tint = LuminousEmerald)
-                        Text("SMS & Notification Capture", style = MaterialTheme.typography.titleMedium)
+                        Text("Real-Time Payment Triggers (SMS & Notifications)", style = MaterialTheme.typography.titleMedium)
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Listening to SMS alerts plus Gmail, Kotak, BOB, ICICI, and UPI notifications triggers instant Gmail sync & live GPS tagging on every payment.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = {
@@ -337,17 +370,17 @@ fun SyncCenterScreen(
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("sync_sms_now_button")
-                    ) { Text("Scan SMS Inbox Now") }
+                    ) { Text(if (smsGranted) "Scan SMS Inbox Now (Live SMS Active)" else "Grant SMS & Scan Inbox") }
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = {
                             runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                         },
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("enable_notification_listener_button")
                     ) {
                         Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(if (notifEnabled) "Notification Listener Active" else "Enable Notification Listener (Optional)")
+                        Text(if (notifEnabled) "Notification Listener Active (Instant Gmail + GPS)" else "Enable Notification Listener (Recommended)")
                     }
                 }
             }
@@ -485,13 +518,28 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var showPinDialog by remember { mutableStateOf(false) }
+    var hasForegroundLoc by remember { mutableStateOf(LocationCaptureHelper.hasLocationPermission(context)) }
+    var hasBackgroundLoc by remember { mutableStateOf(LocationCaptureHelper.hasBackgroundLocationPermission(context)) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        hasForegroundLoc = LocationCaptureHelper.hasLocationPermission(context)
+        hasBackgroundLoc = LocationCaptureHelper.hasBackgroundLocationPermission(context)
+    }
 
     val locPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
         val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        hasForegroundLoc = granted
+        hasBackgroundLoc = LocationCaptureHelper.hasBackgroundLocationPermission(context)
         onUpdateProfile { it.copy(locationCaptureEnabled = granted) }
+    }
+
+    val bgLocPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasBackgroundLoc = granted || LocationCaptureHelper.hasBackgroundLocationPermission(context)
     }
 
     Scaffold(
@@ -573,7 +621,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Opt-in Live Location Tagging
+            // Opt-in Live Location Tagging (Foreground + Android 10+ Background GPS)
             item {
                 FinOsGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -583,7 +631,11 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Opt-In Live Transaction Location", style = MaterialTheme.typography.titleSmall)
-                            Text("Captures fresh GPS (≤ 2 min old) on live SMS/notification alerts only. Never uses stale coordinates.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "Actively captures a fresh GPS fix (≤ 2 min old) the instant a payment SMS, Gmail, or UPI notification arrives. Never tags historical emails.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Switch(
                             checked = state.profile.locationCaptureEnabled,
@@ -593,8 +645,36 @@ fun SettingsScreen(
                                 } else {
                                     onUpdateProfile { it.copy(locationCaptureEnabled = enabled) }
                                 }
-                            }
+                            },
+                            modifier = Modifier.testTag("toggle_live_location")
                         )
+                    }
+                    if (state.profile.locationCaptureEnabled && hasForegroundLoc) {
+                        Spacer(Modifier.height(10.dp))
+                        if (hasBackgroundLoc) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = LuminousEmerald, modifier = Modifier.size(16.dp))
+                                StatusBadge("Background GPS Active (All The Time)", LuminousEmerald)
+                            }
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            Text(
+                                "For accurate GPS tagging when a payment SMS or email arrives while FinOS is in the background, grant \"Allow all the time\" location access.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ChampagneGold
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { bgLocPermLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) },
+                                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("grant_background_location_button")
+                            ) {
+                                Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Enable Background GPS (Allow All The Time)")
+                            }
+                        }
                     }
                 }
             }

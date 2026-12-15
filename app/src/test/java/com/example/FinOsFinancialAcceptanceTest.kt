@@ -403,4 +403,97 @@ class FinOsFinancialAcceptanceTest {
         assertFalse("Savings balance ₹2,50,000 MUST be redacted when locked", lockedCtx.contains("2,50,000"))
         assertTrue(lockedCtx.contains("INCOME_LOCKED"))
     }
+
+    @Test
+    fun test11_paymentTriggeredGmailSyncAndAntiStaleLocationMatching() {
+        // Notification matcher detects Kotak / BOBCARD / ICICI / UPI / EMI alerts
+        assertTrue(
+            com.example.ingestion.FinOsNotificationListenerService.isPaymentNotificationText(
+                "Transaction Alert: INR 450.00 spent on Kotak Credit Card x9001 at SWIGGY"
+            )
+        )
+        assertTrue(
+            com.example.ingestion.FinOsNotificationListenerService.isPaymentNotificationText(
+                "BOBCARD: Your card **8888 was used for INR 1,299.00 at AMAZON"
+            )
+        )
+        // Strictly rejects OTPs and unrelated personal messages
+        assertFalse(
+            com.example.ingestion.FinOsNotificationListenerService.isPaymentNotificationText(
+                "849201 is your OTP for Kotak Bank transaction. Do not share."
+            )
+        )
+        assertFalse(
+            com.example.ingestion.FinOsNotificationListenerService.isPaymentNotificationText(
+                "Hey, are we meeting for coffee at 6pm?"
+            )
+        )
+
+        val triggerNow = 1_775_500_000_000L
+        val freshGps = com.example.domain.model.LocationEvidence(
+            latitude = 12.9716,
+            longitude = 77.5946,
+            label = "Live GPS",
+            accuracyMeters = 15f,
+            capturedAtMs = triggerNow - 15_000L, // 15s old -> strictly fresh (<= 2 min)
+            source = "LIVE_ALERT_GPS"
+        )
+        val staleGps = freshGps.copy(capturedAtMs = triggerNow - 5L * 60L * 1000L) // 5 min old -> stale!
+
+        // Live transaction right now -> MUST attach fresh GPS
+        assertTrue(
+            com.example.ingestion.GmailSyncService.shouldAttachTriggerLocation(
+                transactionTimeMs = triggerNow - 30_000L,
+                latestSourceReceivedAtMs = triggerNow - 10_000L,
+                existingLocation = null,
+                triggerAtMs = triggerNow,
+                capturedLocation = freshGps
+            )
+        )
+
+        // Date-only BOBCARD email whose parsed transactionTimeMs is midnight (hours earlier),
+        // but email itself arrived right at triggerNow -> MUST attach fresh GPS!
+        assertTrue(
+            com.example.ingestion.GmailSyncService.shouldAttachTriggerLocation(
+                transactionTimeMs = triggerNow - 10L * 60L * 60L * 1000L,
+                latestSourceReceivedAtMs = triggerNow - 8_000L,
+                existingLocation = null,
+                triggerAtMs = triggerNow,
+                capturedLocation = freshGps
+            )
+        )
+
+        // Historical email from yesterday -> MUST NEVER receive live trigger GPS!
+        assertFalse(
+            com.example.ingestion.GmailSyncService.shouldAttachTriggerLocation(
+                transactionTimeMs = triggerNow - 26L * 60L * 60L * 1000L,
+                latestSourceReceivedAtMs = triggerNow - 26L * 60L * 60L * 1000L,
+                existingLocation = null,
+                triggerAtMs = triggerNow,
+                capturedLocation = freshGps
+            )
+        )
+
+        // Stale GPS fix (> 2 min old) -> MUST NEVER attach!
+        assertFalse(
+            com.example.ingestion.GmailSyncService.shouldAttachTriggerLocation(
+                transactionTimeMs = triggerNow,
+                latestSourceReceivedAtMs = triggerNow,
+                existingLocation = null,
+                triggerAtMs = triggerNow,
+                capturedLocation = staleGps
+            )
+        )
+
+        // Transaction already has a location -> MUST NOT overwrite!
+        assertFalse(
+            com.example.ingestion.GmailSyncService.shouldAttachTriggerLocation(
+                transactionTimeMs = triggerNow,
+                latestSourceReceivedAtMs = triggerNow,
+                existingLocation = freshGps,
+                triggerAtMs = triggerNow,
+                capturedLocation = freshGps
+            )
+        )
+    }
 }

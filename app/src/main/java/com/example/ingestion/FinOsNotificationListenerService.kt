@@ -25,8 +25,11 @@ import kotlinx.coroutines.launch
 private const val TAG = "FinOsNotifListener"
 
 /**
- * Optional supplemental NotificationListenerService capturing real-time UPI/bank/card alerts
- * from allowlisted financial packages while preventing duplicate settled records.
+ * Real-time Financial Notification Listener (PRD §4.1, §4.2 & §12.4):
+ * 1. Captures instant payment/banking notifications from allowlisted bank & UPI apps.
+ * 2. Detects incoming payment email notifications from Gmail (`com.google.android.gm`) or SMS apps
+ *    referencing Kotak, BOB, BOBCARD, ICICI, or payment keywords, immediately captures fresh GPS
+ *    (if opted-in & permitted), and triggers an expedited on-device Gmail sync right away!
  */
 class FinOsNotificationListenerService : NotificationListenerService() {
 
@@ -45,27 +48,77 @@ class FinOsNotificationListenerService : NotificationListenerService() {
         "com.dreamplug.androidapp" // CRED
     )
 
+    private val mailAndMessagingTriggerPackages = setOf(
+        "com.google.android.gm", // Gmail
+        "com.microsoft.office.outlook", // Outlook
+        "com.google.android.apps.messaging", // Google Messages
+        "com.samsung.android.messaging" // Samsung Messages
+    )
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
         val pkg = sbn.packageName ?: return
-        if (pkg !in allowedFinancialPackages) return
+        val isFinancialApp = pkg in allowedFinancialPackages
+        val isMailOrMsgTrigger = pkg in mailAndMessagingTriggerPackages
+        if (!isFinancialApp && !isMailOrMsgTrigger) return
 
         val extras = sbn.notification?.extras ?: return
         val title = extras.getCharSequence("android.title")?.toString().orEmpty()
         val text = extras.getCharSequence("android.bigText")?.toString()
             ?: extras.getCharSequence("android.text")?.toString().orEmpty()
-        val combined = "$title $text".trim()
+        val subText = extras.getCharSequence("android.subText")?.toString().orEmpty()
+        val combined = "$title $text $subText".trim()
         if (combined.isBlank()) return
 
+        // Exclude OTP notifications completely
+        if (SmsParser.isActualOtpMessage(combined)) return
+
+        val uid = Firebase.auth.currentUser?.uid ?: return
+        val appContext = applicationContext
+
+        // Case 1: Gmail / Mail / Messaging payment notification -> immediately capture fresh GPS & trigger Gmail sync!
+        if (isMailOrMsgTrigger) {
+            if (!isPaymentNotificationText(combined)) return
+            scope.launch {
+                try {
+                    val repo = FinOsFirestoreRepository(appContext)
+                    val profile = repo.observeProfile(uid).first()
+                    val freshLoc = if (profile?.locationCaptureEnabled == true) {
+                        LocationCaptureHelper.captureFreshLocationIfPermitted(appContext)
+                    } else null
+
+                    GmailSyncService.enqueueImmediateSync(
+                        context = appContext,
+                        triggerReason = "NOTIF_${pkg.substringAfterLast('.').uppercase()}",
+                        capturedLocation = freshLoc
+                    )
+
+                    FinOsDatabase.getInstance(appContext).finOsDao().upsertSyncDiagnostic(
+                        SyncDiagnosticEntity(
+                            sourceKey = "NOTIFICATIONS",
+                            lastSyncAtMs = System.currentTimeMillis(),
+                            acceptedSourceCount = 1,
+                            uniqueTxCount = 0,
+                            pendingFailureCount = 0,
+                            lastStatus = "TRIGGERED_GMAIL_SYNC",
+                            safeDiagnosticMessage = "Payment alert from $pkg triggered instant Gmail sync" +
+                                if (freshLoc != null) " + fresh GPS pin." else "."
+                        )
+                    )
+                } catch (e: Exception) {
+                    Log.w(TAG, "Instant Gmail trigger from $pkg failed safely: ${e.message}")
+                }
+            }
+            return
+        }
+
+        // Case 2: Direct bank/UPI app notification -> parse alert + capture fresh GPS + also trigger Gmail sync!
         val parsed = SmsParser.parse(
             sender = pkg,
             body = combined,
             receivedAtMs = sbn.postTime,
             smsId = "notif_${pkg}_${sbn.postTime}_${SmsParser.sha256(combined).take(12)}"
         )?.copy(sourceType = SourceType.NOTIFICATION) ?: return
-
-        val uid = Firebase.auth.currentUser?.uid ?: return
-        val appContext = applicationContext
 
         scope.launch {
             try {
@@ -104,6 +157,13 @@ class FinOsNotificationListenerService : NotificationListenerService() {
                     }
                 }
 
+                // Trigger immediate Gmail sync so corroborating card/bank email links with same fresh GPS!
+                GmailSyncService.enqueueImmediateSync(
+                    context = appContext,
+                    triggerReason = "BANK_APP_NOTIF",
+                    capturedLocation = freshLoc
+                )
+
                 FinOsDatabase.getInstance(appContext).finOsDao().upsertSyncDiagnostic(
                     SyncDiagnosticEntity(
                         sourceKey = "NOTIFICATIONS",
@@ -112,7 +172,7 @@ class FinOsNotificationListenerService : NotificationListenerService() {
                         uniqueTxCount = txSaved,
                         pendingFailureCount = 0,
                         lastStatus = "OK",
-                        safeDiagnosticMessage = "Captured supplemental notification from $pkg."
+                        safeDiagnosticMessage = "Captured alert from $pkg & triggered instant Gmail sync."
                     )
                 )
             } catch (e: Exception) {
@@ -122,6 +182,16 @@ class FinOsNotificationListenerService : NotificationListenerService() {
     }
 
     companion object {
+        private val paymentNotificationRegex = Regex(
+            """(?i)\b(kotak|bobcard|bank\s+of\s+baroda|icici|debited|credited|spent|payment\s+received|transaction\s+alert|credit\s+card|emi|statement|upi)\b"""
+        )
+
+        fun isPaymentNotificationText(text: String): Boolean {
+            if (text.isBlank()) return false
+            if (SmsParser.isActualOtpMessage(text)) return false
+            return paymentNotificationRegex.containsMatchIn(text)
+        }
+
         fun isEnabled(context: Context): Boolean {
             val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
             val expected = ComponentName(context, FinOsNotificationListenerService::class.java).flattenToString()

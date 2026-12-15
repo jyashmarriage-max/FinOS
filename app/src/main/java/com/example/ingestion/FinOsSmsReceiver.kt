@@ -21,8 +21,11 @@ import com.example.domain.model.ParsedEvent
 import com.example.domain.model.StagingAction
 import com.example.domain.parser.SmsParser
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -119,6 +122,14 @@ class FinOsSmsReceiver : BroadcastReceiver() {
                         safeDiagnosticMessage = "Live SMS processed: $savedSourceCount sources -> $savedTxCount ledger records."
                     )
                 )
+
+                // Immediately refresh Gmail so corroborating email alerts (e.g., exact Kotak CC timestamps or BOBCARD details)
+                // merge 1:1 right away with the same fresh location context!
+                GmailSyncService.enqueueImmediateSync(
+                    context = appContext,
+                    triggerReason = "LIVE_SMS",
+                    capturedLocation = freshLocation
+                )
             } catch (e: Exception) {
                 Log.e(TAG, "Error ingesting live SMS", e)
                 try {
@@ -200,23 +211,50 @@ object LocationCaptureHelper {
         return fine || coarse
     }
 
+    fun hasBackgroundLocationPermission(context: Context): Boolean {
+        if (!hasLocationPermission(context)) return false
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
     @SuppressLint("MissingPermission")
     suspend fun captureFreshLocationIfPermitted(context: Context): LocationEvidence? {
         if (!hasLocationPermission(context)) return null
         return try {
             val client = LocationServices.getFusedLocationProviderClient(context)
-            val loc: Location? = withTimeoutOrNull(2500L) {
+            val now = System.currentTimeMillis()
+            // 1. Check cached lastLocation first ONLY if strictly fresh (<= 2 min)
+            var loc: Location? = withTimeoutOrNull(1500L) {
                 client.lastLocation.await()
+            }?.takeIf {
+                val age = now - it.time
+                age in 0L..MAX_FRESH_LOCATION_AGE_MS
             }
+
+            // 2. If lastLocation was missing or stale (> 2 min), actively acquire a fresh current fix!
+            if (loc == null) {
+                val cts = CancellationTokenSource()
+                try {
+                    loc = withTimeoutOrNull(4500L) {
+                        client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cts.token).await()
+                    }
+                } finally {
+                    cts.cancel()
+                }
+            }
+
             if (loc == null) return null
             val ageMs = System.currentTimeMillis() - loc.time
             if (ageMs < 0L || ageMs > MAX_FRESH_LOCATION_AGE_MS) {
-                return null // Strictly reject stale locations
+                return null // Strictly reject stale locations even after active fix attempt
             }
             LocationEvidence(
                 latitude = loc.latitude,
                 longitude = loc.longitude,
-                label = "Captured near alert (${String.format("%.4f", loc.latitude)}, ${String.format("%.4f", loc.longitude)})",
+                label = "Captured near alert (${String.format(Locale.ENGLISH, "%.4f", loc.latitude)}, ${String.format(Locale.ENGLISH, "%.4f", loc.longitude)})",
                 accuracyMeters = loc.accuracy,
                 capturedAtMs = loc.time,
                 source = "LIVE_ALERT_GPS",
